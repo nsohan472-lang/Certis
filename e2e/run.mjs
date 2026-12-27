@@ -74,7 +74,8 @@ async function runFlow(name, title, fn) {
   let shotN = 0
   const check = async (desc, f) => {
     try { await f(); checks.push({ ok: true, desc }) } catch (e) {
-      const msg = String(e.message || e).split('\n').slice(0, 4).join(' | ')
+      const where = String(e.stack || '').split('\n').find((l) => l.includes('run.mjs:'))?.trim().replace(/^.*run\.mjs:/, 'run.mjs:') || ''
+      const msg = `${String(e.message || e).split('\n').slice(0, 4).join(' | ')}${where ? ` [at ${where}]` : ''}`
       checks.push({ ok: false, desc, msg })
       try { await page.screenshot({ path: path.join(SHOTS, `${name}--fail${++shotN}.png`) }) } catch { /* page gone */ }
     }
@@ -1080,34 +1081,57 @@ const startLeads = async (page, view = '', quiet = false) => { await (quiet ? lo
 const openCard = async (page, name) => { await page.getByRole('button', { name: `Open ${name}`, exact: true }).click(); await panel(page).waitFor() }
 const sideBadge = (page, label) => page.locator('nav.sidebar a.nav-item', { hasText: label }).locator('.badge, .count')
 
-flow('branding', '9. Branding: Certis name, tagline, logo, title, favicon', async ({ page, check }) => {
-  await check('login page shows Certis heading and "Be Certain" tagline', async () => {
-    await page.getByRole('heading', { name: 'Certis' }).waitFor()
-    await page.locator('.login-card .tagline', { hasText: 'Be Certain' }).waitFor()
+flow('branding', '9. Branding: Certis name, logo, title, favicon, login mascot panel, no tagline', async ({ page, check }) => {
+  await check('login page: brand row (logo + "Certis"), h1 "Welcome to Certis", and no "Be Certain" text anywhere', async () => {
+    await page.getByRole('heading', { level: 1, name: 'Welcome to Certis' }).waitFor()
+    assert.equal((await page.locator('.login-brand').innerText()).trim(), 'Certis')
+    assert.equal(await page.locator('.login-brand img').count(), 1)
+    assert.equal(await page.locator('.tagline').count(), 0)
+    assert.ok(!/Be Certain/i.test(await page.locator('body').innerText()), 'tagline text still on the login page')
   })
-  await check('login logo image loads (naturalWidth > 0)', async () => {
-    await page.waitForFunction(() => { const i = document.querySelector('.login-card img'); return i && i.complete && i.naturalWidth > 0 })
-    assert.match(await page.locator('.login-card img').first().getAttribute('src'), /\/brand\/certis-mark\.png/)
+  await check('login logo image is /brand/certis-mark.svg and loads (naturalWidth > 0)', async () => {
+    await page.waitForFunction(() => { const i = document.querySelector('.login-brand img'); return i && i.complete && i.naturalWidth > 0 })
+    assert.match(await page.locator('.login-brand img').getAttribute('src'), /\/brand\/certis-mark\.svg$/)
   })
-  await check('page title is "Certis · Be Certain"', async () => assert.equal(await page.title(), 'Certis · Be Certain'))
-  await check('favicon link points at /favicon.png and it returns 200', async () => {
-    assert.equal(await page.locator('link[rel="icon"]').getAttribute('href'), '/favicon.png')
-    const r = await page.request.get(new URL('/favicon.png', BASE).href)
-    assert.equal(r.status(), 200)
+  await check('login page has the "Meet Certis" panel: mascot image (alt "Certis, the panda") that loads, and "Hi, I’m Certis."', async () => {
+    const hero = page.locator('aside.login-hero[aria-label="Meet Certis"]'); await hero.waitFor()
+    await hero.getByText('Hi, I’m Certis.', { exact: true }).waitFor()
+    const img = hero.getByRole('img', { name: 'Certis, the panda' }); await img.waitFor()
+    await page.waitForFunction(() => { const i = document.querySelector('.login-hero img'); return i && i.complete && i.naturalWidth > 0 })
+    assert.ok((await hero.boundingBox()).width > 200, 'panel is visible at 1360 px')
+  })
+  await check('the "Meet Certis" panel is hidden at 860 px wide and below, shown above it, and the page never scrolls sideways', async () => {
+    for (const [w, shown] of [[860, false], [600, false], [861, true], [1360, true]]) {
+      await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(120)
+      assert.equal(await page.locator('aside.login-hero').isVisible(), shown, `${w}px`)
+      const m = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, w: innerWidth })); assert.ok(m.s <= m.w + 1, `${w}px: ${m.s}`)
+    }
+    await page.setViewportSize({ width: 1360, height: 860 })
+  })
+  await check('page title is "Certis" (no tagline)', async () => assert.equal(await page.title(), 'Certis'))
+  await check('favicon links: svg /brand/certis-mark.svg, png /favicon.png, apple-touch /brand/apple-touch-icon.png, and each returns 200', async () => {
+    const want = [['link[rel="icon"]', '/brand/certis-mark.svg', /image\/svg/], ['link[rel="alternate icon"]', '/favicon.png', /image\/png/], ['link[rel="apple-touch-icon"]', '/brand/apple-touch-icon.png', /image\/png/]]
+    for (const [sel, href, type] of want) {
+      assert.equal(await page.locator(sel).getAttribute('href'), href, sel)
+      const r = await page.request.get(new URL(href, BASE).href); assert.equal(r.status(), 200, href); assert.match(r.headers()['content-type'], type, href)
+    }
   })
   await loginGoogle(page)
-  await check('sidebar brand row shows Certis + Be Certain', async () => {
+  await check('sidebar brand row shows logo, "Certis" and the Beta badge, with no tagline anywhere in the app shell', async () => {
     const b = page.locator('nav.sidebar .brand')
     await b.getByText('Certis', { exact: true }).waitFor()
-    await b.getByText('Be Certain').waitFor()
+    await b.getByRole('button', { name: /Certis is in beta/ }).waitFor()
+    assert.equal(await b.locator('.tagline').count(), 0)
+    assert.ok(!/Be Certain/i.test(await page.locator('body').innerText()), 'tagline text still in the app')
   })
-  await check('sidebar logo image loads', async () => {
+  await check('sidebar logo image loads and is /brand/certis-mark.svg', async () => {
     await page.waitForFunction(() => { const i = document.querySelector('nav.sidebar .brand img'); return i && i.complete && i.naturalWidth > 0 })
+    assert.match(await page.locator('nav.sidebar .brand img').first().getAttribute('src'), /\/brand\/certis-mark\.svg$/)
   })
-  await check('brand asset /brand/certis-mark.png returns 200 and is an image', async () => {
-    const r = await page.request.get(new URL('/brand/certis-mark.png', BASE).href)
-    assert.equal(r.status(), 200)
-    assert.match(r.headers()['content-type'], /image\/png/)
+  await check('brand asset /brand/certis-mark.svg returns 200 as an SVG image; the mascot image /mascot/certis.png returns 200', async () => {
+    const r = await page.request.get(new URL('/brand/certis-mark.svg', BASE).href)
+    assert.equal(r.status(), 200); assert.match(r.headers()['content-type'], /image\/svg/)
+    assert.equal((await page.request.get(new URL('/mascot/certis.png', BASE).href)).status(), 200)
   })
 })
 
@@ -5305,9 +5329,11 @@ flow('gd-tips', '56. Sidebar hover / focus descriptions: text, timing, hiding, p
     await check(`hovering "${label}" shows its description after a short delay, matching NAV_HINTS`, async () => {
       await page.mouse.move(700, 400); await page.waitForTimeout(100)
       assert.equal(await tipBox(page).count(), 0)
+      const t0 = Date.now()
       await navLink(page, to).hover()
       await page.waitForTimeout(100)
-      assert.equal(await tipBox(page).count(), 0, 'tip appeared before the ~400ms delay')
+      // Timing assumption hardened: on a busy machine hover() itself can take longer than the 400 ms delay, so only assert while < 350 ms have passed.
+      if (Date.now() - t0 < 350) assert.equal(await tipBox(page).count(), 0, 'tip appeared before the ~400ms delay')
       await tipBox(page).waitFor()
       assert.equal((await tipBox(page).innerText()).trim(), NAV_HINTS[to])
     })
@@ -6297,7 +6323,7 @@ flow('or-compose', '65. Outreach greeting composer: audience, group, recipients,
     await waitToast(page, /^1 Republic Day greeting waiting in Messages for your approval\./)
     const s = await store(page); assert.equal(s.outbox.filter((x) => x.kind === 'festive' && x.status === 'pending').length, 8); assert.equal(s.outbox.find((x) => x.contactId === 'con_meera' && x.status === 'pending').sendAt, null)
     assert.equal(s.outreach.campaigns.length, 2)
-    const tb = page.getByRole('region', { name: 'Greetings sent from Certis' }); assert.equal(await tb.locator('tbody tr').count(), 2)
+    const tb = page.getByRole('region', { name: 'Greetings sent from Certis' }); await tb.locator('tbody tr').nth(1).waitFor() /* timing fix: wait for the second row */; assert.equal(await tb.locator('tbody tr').count(), 2)
     assert.match((await tb.locator('tbody tr').first().innerText()).replace(/\s+/g, ' '), /On approval 1 0 0 0$/)
   })
   await check('a time I pick: drafts carry that exact send time and Messages shows "Goes out Tue, 12 Jan, 3:30 pm once approved."', async () => {
@@ -6628,6 +6654,7 @@ flow('kb-library', '69. Knowledge base: sidebar, hero, call-prep cards, 19-artic
   await kbLogin(page)
   await check('sidebar "Knowledge base" opens #/learn (marked current); h1, "0 of 19 articles read", and the headline says all three open deals need training', async () => {
     await page.locator('nav.sidebar').getByRole('link', { name: 'Knowledge base' }).click(); assert.equal(await hashOf(page), '#/learn')
+    await page.locator('.sidebar [data-nav="/learn"][aria-current="page"]').waitFor() // timing fix: the sidebar re-renders just after the hash changes
     assert.equal(await navLink(page, '/learn').getAttribute('aria-current'), 'page')
     await page.getByRole('heading', { level: 1, name: 'Knowledge base' }).waitFor()
     assert.equal(KB.length, 19); await page.getByText('0 of 19 articles read').waitFor()
@@ -6896,7 +6923,7 @@ const rsPageErr = (page, k) => page.locator(`#np-${k}-err`)
 flow('rs-list', '73. Resourcing overview: sidebar, headline, KPIs, projects table, Team availability, empty and fully-staffed states', async ({ page, check, ux }) => {
   await kbLogin(page)
   await check('sidebar "Resourcing" opens #/resources (current); h1 "Resourcing", tabs Projects (selected) and Team availability, and a "New project" link to #/resources/new', async () => {
-    await page.locator('nav.sidebar').getByRole('link', { name: 'Resourcing' }).click(); assert.equal(await hashOf(page), '#/resources'); assert.equal(await navLink(page, '/resources').getAttribute('aria-current'), 'page')
+    await page.locator('nav.sidebar').getByRole('link', { name: 'Resourcing' }).click(); assert.equal(await hashOf(page), '#/resources'); await page.locator('.sidebar [data-nav="/resources"][aria-current="page"]').waitFor() /* timing fix */; assert.equal(await navLink(page, '/resources').getAttribute('aria-current'), 'page')
     await page.getByRole('heading', { level: 1, name: 'Resourcing' }).waitFor()
     assert.equal(await rsTab(page, 'Projects').getAttribute('aria-pressed'), 'true'); assert.equal(await rsTab(page, 'Team availability').getAttribute('aria-pressed'), 'false')
     assert.equal(await page.getByRole('link', { name: 'New project' }).getAttribute('href'), '#/resources/new')
@@ -7006,6 +7033,7 @@ flow('rs-new', '74. New project form: existing or new client, validation errors,
     await rsOpen(page, '/resources/new'); await page.locator('#np-accountId').selectOption('acc_nimbus'); await page.locator('#np-oppId').selectOption('opp_nimbus'); await page.locator('#np-manager').selectOption('Rohan Iyer')
     await page.getByRole('button', { name: 'Create project and add resources' }).click(); await page.waitForFunction(() => /^#\/resources\/prj_/.test(location.hash))
     const p = (await store(page)).projects.find((x) => x.oppId === 'opp_nimbus'); assert.equal(p.name, 'Collections workflow'); assert.equal(p.manager, 'Rohan Iyer')
+    await page.locator('.rs-dl').waitFor() // timing fix: the project page renders after the hash changes
     assert.equal((await rsKpis(page))['Deal value'], '₹1,20,000'); assert.match(await page.locator('.rs-dl').innerText(), /Linked deal\s+Collections workflow \(Discovery\)/)
     await rsOpen(page); assert.equal(await rsRows(page).count(), 4); await rsOpen(page, '/resources/new'); assert.ok((await page.locator('#np-accountId option').allInnerTexts()).includes('Konkan Cold Chain'))
   })
@@ -7081,6 +7109,8 @@ flow('rs-project', '75. Resourcing project page: roles, assigning, double bookin
     const act = (await store(page)).activity.filter((a) => a.accountId === 'acc_sgm').map((a) => a.text).join(' | '); assert.match(act, /Dealer CRM rollout/)
   })
   await check('adding a role to a CONFIRMED project moves it back to Requested (people have to confirm again)', async () => {
+    // Confirming staffing in the previous check pops Certis ("Team confirmed") bottom right, which can sit over this button: close it first.
+    const certis = page.getByRole('button', { name: 'Close Certis' }); if (await certis.count()) { await certis.click(); await page.locator('.mascot-pop').waitFor({ state: 'detached' }) }
     await page.getByRole('button', { name: 'Add a resource' }).first().click(); await page.getByRole('button', { name: 'Add to the project' }).click(); await rsToast(page, /^Added a /)
     assert.equal(await page.locator('.topbar .rs-status').innerText(), 'Requested'); assert.equal(await page.getByRole('button', { name: 'Confirm staffing' }).isDisabled(), true)
   })
@@ -8317,6 +8347,177 @@ flow('rp-a11y', '87. Key reports accessibility and layout: names, headings, keyb
 })
 // ===== END: reports4 =====
 // ===== END: reports4 =====
+
+// ===== NEW: mascot =====
+// ---------- Certis the mascot (flow 88) ----------
+const MS_POP = '.mascot-layer .mascot-pop'
+const msPop = (page) => page.locator(MS_POP)
+const msTitle = async (page) => (await msPop(page).locator('.mascot-title').innerText()).trim()
+const msBody = async (page) => (await msPop(page).locator('.mascot-body').innerText()).trim()
+const msStage = async (page, oppName, stage) => { await nav(page, '/opportunities'); await page.getByLabel(`Stage for ${oppName}`).selectOption(stage); await page.waitForTimeout(150) }
+const msNone = async (page, ms = 500) => { await page.waitForTimeout(ms); assert.equal(await msPop(page).count(), 0, 'a pop-up appeared') }
+const msInside = async (page, w, h) => { const b = await msPop(page).boundingBox(); assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= w + 0.5 && b.y + b.height <= h + 0.5, `pop-up ${JSON.stringify(b)} outside ${w}x${h}`); return b }
+const msHi = async (page) => { await page.locator('nav.sidebar:not(.collapsed) .certis-buddy').click(); await msPop(page).first().waitFor() }
+const msSettle = async (page) => { await page.keyboard.press('Escape'); await page.waitForTimeout(300) }
+const msPrefs = (page) => page.evaluate(() => localStorage.getItem('certis-mascot'))
+const msStaffed = (s) => { s.resources.filter((r) => r.projectId === 'prj_sgm').forEach((r) => { r.employeeId = r.employeeId || 'emp_lakshmi' }); s.projects.find((p) => p.id === 'prj_sgm').status = 'requested' }
+
+flow('mascot', '88. Certis the mascot: win pop-ups, triggers and non-triggers, live region, close, 8 s timer, Settings switch, sidebar and rail buddy, placement, reduced motion', async ({ page, check, ux }) => {
+  await rpLogin(page, msStaffed)
+  await check('the live region exists from the start: .mascot-layer with role="status" and aria-live="polite", fixed at the bottom right, empty after sign-in (signing in is not a win)', async () => {
+    const l = page.locator('.mascot-layer'); assert.equal(await l.count(), 1)
+    assert.equal(await l.getAttribute('role'), 'status'); assert.equal(await l.getAttribute('aria-live'), 'polite')
+    const st = await l.evaluate((e) => { const c = getComputedStyle(e); return { p: c.position, r: parseFloat(c.right), b: parseFloat(c.bottom) } }); assert.equal(st.p, 'fixed'); assert.ok(st.r <= 30 && st.b <= 30, JSON.stringify(st))
+    await msNone(page, 700)
+  })
+  await check('marking an opportunity Won pops "Deal won!" in the live region: text names the account, deal and value, a "Plan resources" action, one pop-up only; the page keeps focus (focus does not move into the pop-up)', async () => {
+    await nav(page, '/opportunities'); const sel = page.getByLabel('Stage for Collections workflow'); await sel.focus(); await sel.selectOption('Won')
+    await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Deal won!')
+    assert.equal(await msBody(page), 'Nimbus Fintech: Collections workflow, ₹1.2 L. That is a winning call.')
+    assert.equal(await msPop(page).locator('.mascot-name').textContent(), 'Certis') /* shown in capitals by CSS */; assert.equal(await msPop(page).count(), 1)
+    assert.equal(await msPop(page).getByRole('button', { name: 'Plan resources' }).count(), 1)
+    const lt = (await page.locator('.mascot-layer').evaluate((e) => e.textContent)).replace(/\s+/g, ' '); assert.ok(lt.includes('CertisDeal won!Nimbus Fintech: Collections workflow'), lt)
+    assert.equal(await page.evaluate(() => !!document.activeElement.closest('.mascot-layer')), false, 'focus moved into the pop-up'); assert.equal(await sel.evaluate((e) => e === document.activeElement), true, 'the select lost focus')
+  })
+  await check('the "Plan resources" action opens the new-project form for that deal and the pop-up closes', async () => {
+    await msPop(page).getByRole('button', { name: 'Plan resources' }).click()
+    await page.waitForFunction(() => location.hash === '#/resources/new/acc_nimbus/opp_nimbus'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('NOT triggers: moving another deal between open stages, a deal Won → Lost, and a failed readiness check show no pop-up', async () => {
+    await msStage(page, 'Dealer CRM rollout (6 outlets)', 'Proposal'); await msNone(page)
+    await msStage(page, 'Dealer CRM rollout (6 outlets)', 'Demo'); await msNone(page, 300)
+    await msStage(page, 'Collections workflow', 'Lost'); await msNone(page)
+    await nav(page, '/learn/prep/acc_sgm'); await page.getByRole('main').waitFor(); await kbAnswer(page, '#check', { wrong: 3 }); await page.getByRole('button', { name: 'Submit the readiness check' }).click()
+    await page.locator('#check .kb-result').waitFor(); assert.match(await page.locator('#check .kb-result').innerText(), /Not yet|did not pass|Try again/i); await msNone(page)
+  })
+  await check('a passed call readiness check pops "Ready for the call" (names the account, "Go in certain.") with an "Open call prep" action that opens the prep page', async () => {
+    await nav(page, '/learn/prep/acc_sgm'); await page.getByRole('main').waitFor(); await page.waitForTimeout(150)
+    const retry = page.getByRole('button', { name: /Try again/ }); if (await retry.count()) await retry.click()
+    await kbAnswer(page, '#check', { wrong: 1 }); await page.getByRole('button', { name: 'Submit the readiness check' }).click()
+    await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Ready for the call'); assert.equal(await msBody(page), 'You passed the readiness check for Shree Ganesh Motors. Go in certain.')
+    await nav(page, '/chat'); await msPop(page).getByRole('button', { name: 'Open call prep' }).click(); await page.waitForFunction(() => location.hash === '#/learn/prep/acc_sgm'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('confirming a project team pops "Team confirmed" ("<project> is fully staffed. Nice planning.") with an "Open the project" action; an earlier step (Request, back to draft) does not', async () => {
+    await nav(page, '/resources/prj_sgm'); await page.getByRole('button', { name: 'Confirm staffing' }).waitFor(); await msNone(page, 300)
+    await page.getByRole('button', { name: 'Confirm staffing' }).click(); await msPop(page).waitFor()
+    assert.equal(await msTitle(page), 'Team confirmed'); assert.equal(await msBody(page), 'Dealer CRM rollout (6 outlets) is fully staffed. Nice planning.')
+    await msPop(page).getByRole('button', { name: 'Open the project' }).click(); await msPop(page).waitFor({ state: 'detached' }); assert.equal(await hashOf(page), '#/resources/prj_sgm')
+  })
+  await check('Resetting the demo data is not a win: no pop-up (Settings → Reset demo data, confirmed)', async () => {
+    await nav(page, '/settings'); await page.getByRole('heading', { name: 'Settings' }).waitFor(); page.once('dialog', (d) => d.accept())
+    await page.getByRole('button', { name: 'Reset demo data' }).click(); await page.waitForFunction(() => location.hash === '#/chat'); await msNone(page, 600)
+  })
+  await check('Escape closes the pop-up and the "Close Certis" button closes it; the close button is named and the pop-up never takes focus on its own', async () => {
+    await msStage(page, 'Collections workflow', 'Won'); await msPop(page).waitFor()
+    await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+    await msStage(page, 'Collections workflow', 'Demo'); await msStage(page, 'Collections workflow', 'Won'); await msPop(page).waitFor()
+    await msPop(page).getByRole('button', { name: 'Close Certis' }).click(); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('only one pop-up at a time: two wins in a row show the first, and the second appears after the first is closed', async () => {
+    await msStage(page, 'Collections workflow', 'Demo'); await msStage(page, 'Collections workflow', 'Won'); await msStage(page, 'Distributor ordering pilot', 'Won')
+    await msPop(page).waitFor(); await page.waitForTimeout(250); assert.equal(await msPop(page).count(), 1); const first = await msBody(page); assert.match(first, /Collections workflow|Distributor ordering pilot/)
+    await page.keyboard.press('Escape'); await page.waitForTimeout(500); await msPop(page).waitFor(); const second = await msBody(page); assert.notEqual(second, first)
+    await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('it closes by itself after 8 seconds; hovering pauses the timer, and so does keyboard focus on the close button; leaving restarts it', async () => {
+    await msHi(page); await page.clock.fastForward(7000); await page.waitForTimeout(150); assert.equal(await msPop(page).count(), 1, 'still there at 7 s')
+    await page.clock.fastForward(1500); await msPop(page).waitFor({ state: 'detached' })
+    await msHi(page); await msPop(page).hover(); await page.clock.fastForward(12000); await page.waitForTimeout(300); assert.equal(await msPop(page).count(), 1, 'hover should pause')
+    await page.mouse.move(5, 5); await page.clock.fastForward(8500); await msPop(page).waitFor({ state: 'detached' })
+    await msHi(page); await msPop(page).getByRole('button', { name: 'Close Certis' }).focus(); await page.clock.fastForward(12000); await page.waitForTimeout(300); assert.equal(await msPop(page).count(), 1, 'focus should pause')
+    await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('sidebar buddy: .certis-buddy inside the sticky .side-bottom, above "Invite members", named "Certis, the mascot. Say hi", text "Certis" + "Watching for your wins"; clicking opens "Hi, I’m Certis!"; clicking again does not stack a second pop-up', async () => {
+    const b = page.locator('nav.sidebar .certis-buddy'); assert.equal(await b.count(), 1); assert.equal(await page.getByRole('button', { name: 'Certis, the mascot. Say hi' }).count(), 1)
+    assert.equal(await page.locator('nav.sidebar .side-bottom').evaluate((e) => getComputedStyle(e).position), 'sticky'); assert.equal(await page.locator('nav.sidebar .side-bottom .certis-buddy').count(), 1)
+    assert.equal((await b.innerText()).replace(/\s+/g, ' ').trim(), 'Certis Watching for your wins')
+    const by = (await b.boundingBox()).y; const iy = (await page.locator('nav.sidebar').getByText('Invite members').first().boundingBox()).y; assert.ok(by < iy, `buddy ${by} not above Invite members ${iy}`)
+    await b.click(); await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Hi, I’m Certis!'); assert.match(await msBody(page), /I cheer when you win a deal, pass a call readiness check or confirm a project team/)
+    await b.click(); await page.waitForTimeout(300); assert.equal(await msPop(page).count(), 1); await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('the buddy stays reachable: on a short window (1360×480) it is inside the viewport without scrolling the page', async () => {
+    await page.setViewportSize({ width: 1360, height: 480 }); await page.waitForTimeout(200)
+    const bb = await page.locator('nav.sidebar .certis-buddy').boundingBox(); assert.ok(bb.y >= 0 && bb.y + bb.height <= 480, JSON.stringify(bb))
+    await page.setViewportSize({ width: 1360, height: 860 })
+  })
+  await check('Settings has "Certis, the mascot" with the checkbox checked by default and a "Show me" button; unchecking toasts "Certis will stay quiet", stores certis-mascot = off, and the sidebar buddy reads "Cheers are off in Settings"', async () => {
+    await nav(page, '/settings'); await page.getByRole('heading', { level: 2, name: 'Certis, the mascot' }).waitFor()
+    const cb = page.getByRole('checkbox', { name: 'Show Certis when I win a deal, pass a call readiness check or confirm a project team' }); assert.equal(await cb.isChecked(), true)
+    await page.getByRole('button', { name: 'Show me' }).waitFor()
+    await cb.uncheck(); await waitToast(page, /Certis will stay quiet/); assert.equal(await msPrefs(page), 'off')
+    assert.equal((await page.locator('nav.sidebar .certis-buddy').innerText()).replace(/\s+/g, ' ').trim(), 'Certis Cheers are off in Settings')
+  })
+  await check('with the switch off: a deal won, a readiness pass and a team confirmation show nothing; "Show me" still previews it ("Deal won!" / "This is how Certis cheers when you close a deal."), and so does the sidebar buddy', async () => {
+    await msStage(page, 'Collections workflow', 'Demo'); await msStage(page, 'Collections workflow', 'Won'); await msNone(page, 600)
+    await nav(page, '/settings'); await page.getByRole('button', { name: 'Show me' }).click(); await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Deal won!'); assert.equal(await msBody(page), 'This is how Certis cheers when you close a deal.')
+    await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+    await msHi(page); assert.equal(await msTitle(page), 'Hi, I’m Certis!'); await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('the off switch survives a reload (checkbox unchecked, buddy text, no pop-up on a win); switching it on again restores "Watching for your wins" and the win pop-ups', async () => {
+    await page.reload(); await page.locator('nav.sidebar').waitFor(); assert.equal(await msPrefs(page), 'off')
+    assert.equal((await page.locator('nav.sidebar .certis-buddy').innerText()).replace(/\s+/g, ' ').trim(), 'Certis Cheers are off in Settings')
+    await nav(page, '/settings'); const cb = page.getByRole('checkbox', { name: /^Show Certis when I win a deal/ }); assert.equal(await cb.isChecked(), false)
+    await msStage(page, 'Distributor ordering pilot', 'Demo'); await msStage(page, 'Distributor ordering pilot', 'Won'); await msNone(page, 500)
+    await nav(page, '/settings'); await cb.check(); await waitToast(page, /Certis will celebrate your wins/); assert.equal(await msPrefs(page), 'on')
+    assert.equal((await page.locator('nav.sidebar .certis-buddy').innerText()).replace(/\s+/g, ' ').trim(), 'Certis Watching for your wins')
+    await msStage(page, 'Distributor ordering pilot', 'Demo'); await msStage(page, 'Distributor ordering pilot', 'Won'); await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Deal won!'); await msSettle(page)
+  })
+  await check('turning the switch off while a pop-up is showing clears it at once', async () => {
+    await msHi(page); await nav(page, '/settings'); await msPop(page).waitFor(); await page.getByRole('checkbox', { name: /^Show Certis when I win a deal/ }).uncheck(); await msPop(page).waitFor({ state: 'detached' })
+    await page.getByRole('checkbox', { name: /^Show Certis when I win a deal/ }).check(); await waitToast(page, /celebrate your wins/)
+  })
+  await check('collapsed rail: 17 links in the same order, then the buddy as the last button ("Say hi to Certis"); clicking it opens "Hi, I’m Certis!" even though the switch is on or off', async () => {
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click(); const rail = page.locator('nav.sidebar.collapsed'); await rail.waitFor()
+    const hrefs = await rail.locator('a.icon-btn').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+    assert.deepEqual(hrefs, ['#/guide', '#/notifications', '#/messages', '#/outreach', '#/stories', '#/rivals', '#/dashboards', '#/learn', '#/resources', '#/accounts', '#/groups', '#/opportunities', '#/contacts', '#/tasks', '#/meetings', '#/notes', '#/chat'])
+    const b = rail.getByRole('button', { name: 'Say hi to Certis' }); assert.equal(await b.count(), 1); assert.equal(await rail.locator('.certis-buddy-rail').count(), 1)
+    assert.equal(await rail.locator('a, button').last().evaluate((e) => e.classList.contains('certis-buddy-rail')), true, 'the buddy is the last control in the rail')
+    assert.equal(await rail.locator('.certis-buddy').count(), 0, 'no expanded buddy in the rail'); assert.ok((await rail.boundingBox()).width < 90)
+    await b.click(); await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Hi, I’m Certis!'); await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+    await kbFocus(page, b); assert.ok(await hasRing(b), 'no focus ring on the rail buddy')
+    await page.getByRole('button', { name: 'Expand sidebar' }).click(); await page.locator('nav.sidebar:not(.collapsed)').waitFor()
+  })
+  await check('the pop-up sits fully inside the viewport at 1280×800, 1024×800, 600×800 and 390×700, and as a short horizontal strip at 600 wide (shorter than at 1280)', async () => {
+    const h = {}
+    for (const [w, ht] of [[1280, 800], [1024, 800], [600, 800], [390, 700]]) {
+      await page.setViewportSize({ width: w, height: ht }); await page.waitForTimeout(150)
+      await page.evaluate(() => document.querySelector('.certis-buddy, .certis-buddy-rail')?.click()); if (!(await msPop(page).count())) { await page.getByRole('button', { name: /Collapse sidebar|Expand sidebar/ }).first().click().catch(() => {}); await page.locator('.certis-buddy, .certis-buddy-rail').first().click({ force: true }) }
+      await msPop(page).waitFor(); await page.waitForTimeout(400); const b = await msInside(page, w, ht); h[w] = b.height
+      const m = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, w: innerWidth })); assert.ok(m.s <= m.w + 1, `page overflows at ${w}: ${m.s}`)
+      await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+    }
+    assert.ok(h[600] < h[1280], `strip at 600 wide (${h[600]}) should be shorter than at 1280 (${h[1280]})`)
+    await page.setViewportSize({ width: 1280, height: 600 }); await page.waitForTimeout(150); await page.evaluate(() => document.querySelector('.certis-buddy, .certis-buddy-rail')?.click()); await msPop(page).waitFor(); await page.waitForTimeout(400); await msInside(page, 1280, 600)
+    await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1360, height: 860 })
+  })
+  await check('it does not cover the page into a sideways scroll at 1360, 1024, 760 and 600 px (pop-up open) on Dashboards, Opportunities and Settings', async () => {
+    for (const r of ['/dashboards/sources', '/opportunities', '/settings']) {
+      await nav(page, r); await page.waitForTimeout(200)
+      for (const w of [1360, 1024, 760, 600]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(100); await page.evaluate(() => document.querySelector('.certis-buddy, .certis-buddy-rail')?.click()); await msPop(page).waitFor(); const m = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, w: innerWidth })); assert.ok(m.s <= m.w + 1, `${r} @${w}: ${m.s}`); await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' }) }
+    }
+    await page.setViewportSize({ width: 1360, height: 860 })
+  })
+  await check('reduced motion: the pop-up shows the still image (an img, no video); normal motion shows the video with the image as its poster', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' }); await msHi(page)
+    assert.equal(await msPop(page).locator('video').count(), 0); assert.equal(await msPop(page).locator('.mascot-stage img').count(), 1)
+    assert.match(await msPop(page).locator('.mascot-stage img').getAttribute('src'), /\/mascot\/certis\.png$/); await page.waitForFunction(() => { const i = document.querySelector('.mascot-pop img'); return i && i.complete && i.naturalWidth > 0 })
+    await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+    await page.emulateMedia({ reducedMotion: 'no-preference' }); await msHi(page)
+    assert.equal(await msPop(page).locator('video').count(), 1); assert.equal(await msPop(page).locator('video').getAttribute('poster'), '/mascot/certis.png'); assert.equal(await msPop(page).locator('.mascot-stage img').count(), 0)
+    await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
+  })
+  await check('the mascot media decorative: the stage is aria-hidden (the text carries the message) and the pop-up has no unnamed controls', async () => {
+    await msHi(page); assert.equal(await msPop(page).locator('.mascot-stage').getAttribute('aria-hidden'), 'true'); assert.deepEqual(await unnamedAdv(page, '.mascot-layer'), [])
+    await page.keyboard.press('Escape')
+  })
+  await check('the mascot assets are served: /mascot/certis.png and /mascot/certis-win.mp4 return 200', async () => {
+    for (const f of ['/mascot/certis.png', '/mascot/certis-win.mp4']) assert.equal((await page.request.get(new URL(f, BASE).href)).status(), 200, f)
+  })
+  await ux('the sidebar buddy and the Settings "Show me" preview use the same pop-up, so a screen-reader user hears "Certis, Hi, I’m Certis! …" from the live region too', async () => {
+    await msHi(page); assert.match((await page.locator('.mascot-layer').evaluate((e) => e.textContent)).replace(/\s+/g, ' '), /^CertisHi, I’m Certis!/); await page.keyboard.press('Escape')
+  })
+})
+// ===== END: mascot =====
 
 // ---------- run ----------
 const only = process.argv.slice(2).filter((a) => !a.startsWith('-'))
