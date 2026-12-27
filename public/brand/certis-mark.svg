@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Certis">
+  <defs>
+    <linearGradient id="cx-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3a3f99"/>
+      <stop offset="1" stop-color="#22256a"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#cx-tile)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" fill="none" stroke="#ffffff" stroke-opacity=".08" stroke-width="1.5"/>
+  <!-- C: a 270° ring that opens to the upper right -->
+  <path d="M39.5 17.9 A16 16 0 1 0 44.6 41.9" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  <!-- the check leaves through the C's opening -->
+  <path d="M23.8 32.6 L30.2 39 L46.6 22.6" fill="none" stroke="#12b981" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
