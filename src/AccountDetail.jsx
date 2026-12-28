@@ -3,7 +3,7 @@ import { askInDock } from './Nav.jsx'
 import { dispatch, go, openPerson, toast, useClickOutside, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { FUNDING_STAGES, HEADCOUNT_BANDS, REVENUE_BANDS, formatINR, relTime } from './lib/store.js'
-import { RecordModal } from './RecordModal.jsx'
+import { CreateOpportunityModal, RecordModal } from './RecordModal.jsx'
 import { prepPlan } from './lib/learn.js'
 import { PlanResources } from './Resources.jsx'
 
@@ -134,7 +134,8 @@ export function AccountDetail({ id }) {
         <SideList title="Tasks" items={tasks} empty="No tasks" render={(t) => <div key={t.id} className="list-row"><Icon name="check" size={12} /> <span className={t.done ? 'strike' : ''}>{t.title}</span></div>} onAll={() => setTab('Tasks')} />
         <SideList title="Notes" items={notes} empty="No notes" render={(n) => <a key={n.id} className="list-row" href={`#/notes/${n.id}`}><Icon name="note" size={12} /> {n.title}</a>} onAll={() => setTab('Notes')} />
       </aside>
-      {modal && <RecordModal kind={modal} accountId={id} onClose={() => setModal(null)} />}
+      {modal === 'opportunity' && <CreateOpportunityModal defaultAccountId={id} onClose={() => setModal(null)} />}
+      {modal && modal !== 'opportunity' && <RecordModal kind={modal} accountId={id} onClose={() => setModal(null)} />}
     </div>
   )
 }

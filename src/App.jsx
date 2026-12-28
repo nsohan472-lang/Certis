@@ -27,9 +27,9 @@ export default function App() {
   const state = useStore()
   const route = useRoute()
   const back = useBack(route)
-  // Groups, Duplicates and the How-to page were removed; old links land on Companies & people.
+  // Groups, Duplicates and the How-to page were removed; old links land on Opportunities.
   const gone = /^\/(groups|duplicates|guide)(\/|$)/.test(route)
-  useEffect(() => { if (gone) window.location.replace('#/accounts') }, [gone])
+  useEffect(() => { if (gone) window.location.replace('#/opportunities') }, [gone])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
   let page
@@ -57,7 +57,7 @@ export default function App() {
     case 'learn': page = id === 'prep' ? <PrepPage accountId={sub} key={sub} /> : id ? <ArticlePage id={id} from={sub} key={`${id}-${sub || ''}`} /> : <LearnPage />; break
     case 'stories': page = id ? <StoryBoard id={id} autoplay={sub === 'play'} key={`${id}-${sub || ''}`} /> : <StoriesPage />; break
     case 'chat': page = <ChatView chatId={id} key={id || 'home'} />; break
-    default: page = <AccountsView />
+    default: page = <OpportunitiesPage />
   }
   return (
     <div className="shell">
@@ -100,7 +100,7 @@ function Login() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const small = useMedia('(max-width: 860px)')
-  const signIn = (user) => { dispatch({ type: 'login', user }); go('/accounts') }
+  const signIn = (user) => { dispatch({ type: 'login', user }); go('/opportunities') }
   const google = async () => {
     if (!REAL_AUTH) {
       signIn({ name: 'Asha Rao', email: 'asha.rao@example.in' })
@@ -203,8 +203,8 @@ function NavGroup({ g, open, children, extra }) {
   )
 }
 
-const RAIL = [...NAV_GROUPS.flatMap((g) => g.items.map(([p, ic]) => [p, ic]))]
-const RAIL_LABEL = { '/contacts': 'People', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
+const RAIL = [['/opportunities', 'rings'], ...NAV_GROUPS.flatMap((g) => g.items.map(([p, ic]) => [p, ic]))]
+const RAIL_LABEL = { '/opportunities': 'Opportunities', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
 
 function Sidebar({ section, id }) {
   const state = useStore()
@@ -282,6 +282,7 @@ function Sidebar({ section, id }) {
           <span className="truncate">{live.title}</span> <span className="now">● Now</span>
         </a>
       )}
+      <Item tip={tip} to="/opportunities" icon="rings" label="Opportunities" active={active('/opportunities')} />
       {NAV_GROUPS.map((g) => (
         <NavGroup key={g.id} g={g} open={g.id === currentGroup}
           extra={<span className="count" aria-hidden="true">{g.items.length}</span>}>
@@ -314,7 +315,7 @@ function MobileBar() {
       <button type="button" className="icon-btn m-menu-btn" aria-label="Open menu" aria-expanded={drawer} aria-controls="main-nav" onClick={() => setDrawer(true)}>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>
-      <a href="#/accounts" className="m-brand" aria-label="Certis home"><Logo size={24} /><span>Certis</span></a>
+      <a href="#/opportunities" className="m-brand" aria-label="Certis home"><Logo size={24} /><span>Certis</span></a>
       <span className="m-spacer" />
       <NotifButton />
       <MsgButton />

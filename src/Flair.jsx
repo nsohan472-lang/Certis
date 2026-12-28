@@ -58,18 +58,18 @@ export function PageHero({ art, image, color = '#4f46e5', kicker, title, sub, st
 // Goes back inside Certis when there is somewhere to go back to; otherwise up to the parent page.
 export function parentOf(route) {
   const [, section, id, sub] = route.split('/')
-  if (!section || section === 'accounts' && !id) return null
+  if (!section || section === 'opportunities' && !id) return null
   if (section === 'people') return '/contacts'
   if (section === 'stories' && sub === 'play') return `/stories/${id}`
   if (section === 'outreach' && id === 'festivals' && sub) return '/outreach/festivals'
   if (id) return `/${section}`
-  return '/accounts'
+  return '/opportunities'
 }
 export function useBack(route) {
   const trail = useTrail()
   const canBack = trail.length > 1
   const parent = parentOf(route)
-  if (route === '/accounts' || (!canBack && !parent)) return null
+  if (route === '/opportunities' || (!canBack && !parent)) return null
   return () => { if (canBack) window.history.back(); else go(parent) }
 }
 export function BackButton({ onBack }) {
@@ -81,11 +81,14 @@ export function BackButton({ onBack }) {
 }
 
 // ---------- Companies / People: one tab, two views ----------
-export function RecordsSwitch({ active, companies, people }) {
+// Deals | People | Companies: the three views of the Opportunities tab.
+export function OppsSwitch({ active, deals, people, companies }) {
+  const views = [['deals', '#/opportunities', 'rings', 'Deals', deals], ['people', '#/contacts', 'person', 'People', people], ['companies', '#/accounts', 'building', 'Companies', companies]]
   return (
-    <nav className="rec-switch" aria-label="Companies or people">
-      <a href="#/accounts" className={active === 'companies' ? 'on' : ''} aria-current={active === 'companies' ? 'page' : undefined}><Icon name="building" size={13} /> Companies <span className="rec-n">{companies}</span></a>
-      <a href="#/contacts" className={active === 'people' ? 'on' : ''} aria-current={active === 'people' ? 'page' : undefined}><Icon name="person" size={13} /> People <span className="rec-n">{people}</span></a>
+    <nav className="rec-switch" aria-label="Opportunities views">
+      {views.map(([k, href, ic, label, n]) => (
+        <a key={k} href={href} className={active === k ? 'on' : ''} aria-current={active === k ? 'page' : undefined}><Icon name={ic} size={13} /> {label} <span className="rec-n">{n}</span></a>
+      ))}
     </nav>
   )
 }

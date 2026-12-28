@@ -393,3 +393,16 @@ a.nav-group-btn { text-decoration: none; }
 .main > .sec-tabs { flex: none; height: auto; }
 .main.has-sec > .back-btn { top: 10px; }
 @media (max-width: 900px) { .main.has-sec > .back-btn { top: calc(52px + env(safe-area-inset-top) + 4px); } }
+
+/* Create opportunity: the new company and person fields */
+.co-form .co-sub { margin-top: 6px; }
+.co-person { margin: 8px 0 2px; padding: 10px 12px 4px; border: 1px dashed #c7cbe8; border-radius: 10px; background: #f8f9ff; animation: fl-rise .25s ease backwards; }
+.opps-actions { align-items: center; justify-content: flex-end; }
+@media (max-width: 640px) { .opps-actions .btn { padding-left: 9px; padding-right: 9px; } }
+.rec-switch { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 640px) {
+  .rec-switch { display: flex; width: 100%; }
+  .rec-switch a { flex: 1 1 0; justify-content: center; gap: 4px; padding: 7px 4px; font-size: 13px; min-width: 0; }
+  .rec-switch a .icon { display: none; }
+}
+@media (max-width: 640px) { .rec-switch a .rec-n { display: none; } .rec-switch a { white-space: nowrap; overflow: hidden; } }

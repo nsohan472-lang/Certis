@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { dispatch, go, toast, useClickOutside, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
-import { PageHero, RecordsSwitch, shortINR } from './Flair.jsx'
+import { OppsSwitch, PageHero, shortINR } from './Flair.jsx'
+import { OppsActions } from './RecordModal.jsx'
 import {
   ACCOUNT_COLUMNS, FUNDING_STAGES, HEADCOUNT_BANDS, OPP_COUNT_OPTIONS, REVENUE_BANDS, TIME_OPTIONS,
   filterLabel, parseCSV, relTime, uid, visibleAccounts,
@@ -54,15 +55,15 @@ export function AccountsView() {
   return (
     <div className="page">
       <header className="topbar">
-        <div className="row gap"><Icon name="building" /> <h1 className="title-sm">Companies &amp; people</h1> <span className="view-chip">▦ All</span></div>
-        <div className="row gap">
+        <div className="row gap"><Icon name="rings" /> <h1 className="title-sm">Opportunities</h1> <span className="view-chip">Companies</span></div>
+        <OppsActions>
           <input ref={csvRef} type="file" accept=".csv,text/csv" hidden data-testid="csv-input" onChange={(e) => { importCSV(e.target.files[0]); e.target.value = '' }} />
           <button className="btn" onClick={() => csvRef.current.click()}><Icon name="upload" /> Import CSV</button>
           <a className="link-btn sample-csv" href="/sample-accounts.csv" download title="Download a sample accounts file to try Import CSV">Sample CSV</a>
-          <button className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> Create account</button>
-        </div>
+          <button className="btn" onClick={() => setCreating(true)}><Icon name="building" /> Create company</button>
+        </OppsActions>
       </header>
-      <RecordsHero active="companies" />
+      <OppsHero active="companies" />
 
       <div className="toolbar">
         <div className="row gap wrap">
@@ -261,21 +262,23 @@ export function Modal({ title, icon, onClose, children }) {
 }
 
 // The hero shared by Companies and People: one menu tab, two views.
-export function RecordsHero({ active }) {
+// The header of the Opportunities tab, shared by its three views (Deals, People, Companies).
+export function OppsHero({ active }) {
   const state = useStore()
   const now = useNow()
   const open = state.opportunities.filter((o) => o.stage !== 'Won' && o.stage !== 'Lost')
+  const won = state.opportunities.filter((o) => o.stage === 'Won')
+  const closed = state.opportunities.filter((o) => o.stage === 'Won' || o.stage === 'Lost').length
   const week = state.interactions.filter((i) => i.at >= now - 7 * 24 * 3600 * 1000).length
+  const pipeline = { label: 'Open pipeline', value: open.reduce((n, o) => n + o.value, 0), format: shortINR }
+  const view = {
+    deals: { art: 'funnel', color: '#059669', title: 'Your deals, from first call to signature', stats: [pipeline, { label: 'Open deals', value: open.length }, { label: 'Won so far', value: won.reduce((n, o) => n + o.value, 0), format: shortINR }, { label: 'Win rate', value: closed ? (won.length / closed) * 100 : 0, format: (n) => `${Math.round(n)}%` }] },
+    people: { art: 'people', color: '#7c3aed', title: 'Everyone you sell to, in one list', stats: [{ label: 'People', value: state.contacts.length }, { label: 'Companies', value: state.accounts.length }, pipeline, { label: 'Touchpoints this week', value: week }] },
+    companies: { art: 'building', color: '#2563eb', title: 'The companies you sell to', stats: [{ label: 'Companies', value: state.accounts.length }, { label: 'People', value: state.contacts.length }, pipeline, { label: 'Touchpoints this week', value: week }] },
+  }[active]
   return (
-    <PageHero compact art={active === 'people' ? 'people' : 'building'} color={active === 'people' ? '#7c3aed' : '#2563eb'} kicker="Records"
-      title={active === 'people' ? 'Everyone you sell to, in one list' : 'The companies you sell to'}
-      stats={[
-        { label: 'Companies', value: state.accounts.length },
-        { label: 'People', value: state.contacts.length },
-        { label: 'Open pipeline', value: open.reduce((n, o) => n + o.value, 0), format: shortINR },
-        { label: 'Touchpoints this week', value: week },
-      ]}>
-      <RecordsSwitch active={active} companies={state.accounts.length} people={state.contacts.length} />
+    <PageHero compact art={view.art} color={view.color} kicker="Opportunities" title={view.title} stats={view.stats}>
+      <OppsSwitch active={active} deals={state.opportunities.length} people={state.contacts.length} companies={state.accounts.length} />
     </PageHero>
   )
 }

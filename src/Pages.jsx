@@ -4,13 +4,13 @@ import { Icon } from './icons.jsx'
 import { STAGES, formatINR, relTime } from './lib/store.js'
 import { RecordModal } from './RecordModal.jsx'
 import { TaskRow } from './AccountDetail.jsx'
-import { CreatePersonModal } from './Person.jsx'
 import { contactCompany } from './lib/people.js'
 import { PlanResources } from './Resources.jsx'
 import { planFor } from './lib/resources.js'
 import { MascotStill, celebrate, setMascotEnabled, useMascotEnabled } from './Mascot.jsx'
 import { PageHero, shortINR } from './Flair.jsx'
-import { RecordsHero } from './Accounts.jsx'
+import { OppsHero } from './Accounts.jsx'
+import { OppsActions } from './RecordModal.jsx'
 
 const accName = (state, id) => state.accounts.find((a) => a.id === id)?.name
 
@@ -48,15 +48,9 @@ export function OpportunitiesPage() {
   const maxV = Math.max(1, ...state.opportunities.map((o) => o.value))
   return (
     <div className="page">
-      <PageHead icon="rings" title="Opportunities" action={<NewButton kind="opportunity" label="Create opportunity" />} />
+      <PageHead icon="rings" title="Opportunities" action={<OppsActions />} />
       <div className="page-scroll">
-        <PageHero compact art="funnel" color="#059669" kicker="Records" title="Your deals, from first call to signature"
-          stats={[
-            { label: 'Open pipeline', value: total, format: shortINR },
-            { label: 'Open deals', value: active.length },
-            { label: 'Won so far', value: won.reduce((n, o) => n + o.value, 0), format: shortINR },
-            { label: 'Win rate', value: closed ? (won.length / closed) * 100 : 0, format: (n) => `${Math.round(n)}%` },
-          ]} />
+        <OppsHero active="deals" />
         <p className="muted pad opp-total">Active pipeline: <strong>{formatINR(total)}</strong></p>
         <div className="stage-strip" role="group" aria-label="Show deals at one stage">
           {STAGES.map((st, i) => {
@@ -104,11 +98,10 @@ export function OpportunitiesPage() {
 
 export function ContactsPage() {
   const state = useStore()
-  const [creating, setCreating] = useState(false)
   return (
     <div className="page">
-      <PageHead icon="person" title="Companies &amp; people" action={<div className="row gap"><button className="btn" onClick={() => setCreating(true)}><Icon name="person" /> Create person</button><NewButton kind="contact" label="Create contact" /></div>} />
-      <RecordsHero active="people" />
+      <PageHead icon="rings" title="Opportunities" action={<OppsActions />} />
+      <OppsHero active="people" />
       <div className="table-wrap">
         <table className="grid" aria-label="Contacts">
           <thead><tr><th>Name</th><th>Title</th><th>Account</th><th>Email</th></tr></thead>
@@ -123,7 +116,6 @@ export function ContactsPage() {
           </tbody>
         </table>
       </div>
-      {creating && <CreatePersonModal onClose={() => setCreating(false)} />}
     </div>
   )
 }

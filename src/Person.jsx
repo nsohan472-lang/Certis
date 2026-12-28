@@ -9,8 +9,8 @@ import { TaskRow } from './AccountDetail.jsx'
 import { formatINR, relTime, uid } from './lib/store.js'
 import { CHANNELS, FIELD_TYPES, PERSON_FIELDS, composeDraft, contactCompany, enrichPatch, normalise, recapFor } from './lib/people.js'
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-const PHONE_RE = /^\+?[0-9 ()-]{8,}$/
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+export const PHONE_RE = /^\+?[0-9 ()-]{8,}$/
 const FIELD_LABEL = Object.fromEntries(PERSON_FIELDS.map((f) => [f.key, f.label]))
 
 export function initials(name = '') {

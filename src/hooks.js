@@ -38,7 +38,7 @@ export function useStore() {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
 }
 
-function readHash() { return window.location.hash.replace(/^#/, '') || '/accounts' }
+function readHash() { return window.location.hash.replace(/^#/, '') || '/opportunities' }
 
 // The pages visited in this tab, so the Back button can go back inside Certis (and never off the site).
 let trail = typeof window !== 'undefined' ? [readHash()] : []

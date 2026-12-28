@@ -11,9 +11,7 @@ export const NAV_HINTS = {
   '/dashboards/cycles': 'How long deals take to close in each industry, stage by stage. Estimate a close date and see which open deals are running long.',
   '/learn': 'Articles and playbooks to learn from, plus a training plan and readiness check for each upcoming call.',
   '/resources': 'Plan the people a client project needs: add the client and project, list the roles, and assign employees who are free. Shows cost against the deal and any double booking.',
-  '/accounts': 'The companies you sell to and the people there. Switch between Companies and People at the top. Open a company to see its deals, emails, meetings and notes.',
-  '/opportunities': 'Every deal, with its stage, value and expected close date.',
-  '/contacts': 'The people at your accounts, with their role, email and phone.',
+  '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company and contact) from any of them.',
   '/tasks': 'Your to-dos and follow-ups with due dates. The assistant can create them from a meeting.',
   '/meetings': 'Past and upcoming meetings, with notes, recaps and next steps.',
   '/notes': 'Notes you or the assistant wrote, linked to accounts and people.',
@@ -36,17 +34,17 @@ export const TOUR_STEPS = [
     tip: 'Start the tour again any time from Ask Certis, at the bottom right.',
   },
   {
-    id: 'records', target: '.rec-switch', route: '/accounts', title: 'Companies and people, together',
-    what: 'Records now has two items. Companies & people holds both: switch between them here.',
+    id: 'records', target: '.rec-switch', route: '/opportunities', title: 'Deals, people and companies',
+    what: 'Opportunities is your home. Switch between your deals, the people you sell to and their companies here.',
     steps: [
-      'Companies lists the businesses you sell to. Open one to see its deals, emails and meetings.',
-      'People lists everyone at those companies. Click a name to open their details.',
-      'The numbers at the top count up your companies, people, open pipeline and this week’s touchpoints.',
+      'Deals lists every opportunity. People and Companies list who you sell to.',
+      '“Create opportunity” adds a deal, and can add a new company and contact person in the same form.',
+      '“Create person” adds someone on their own. Open any company to see its deals, emails and meetings.',
     ],
   },
   {
     id: 'deals', target: '.stage-strip', route: '/opportunities', title: 'Filter deals by stage',
-    what: 'Opportunities, the second Records item, shows every deal. Click a stage to see only the deals there.',
+    what: 'On Deals, click a stage to see only the deals there.',
     steps: [
       'Click Discovery, Demo, Proposal, Negotiation, Won or Lost. Click again, or “Show all stages”, to clear it.',
       'Change a deal’s stage in its row. Move one to Won for a small celebration.',
@@ -54,8 +52,8 @@ export const TOUR_STEPS = [
     ],
   },
   {
-    id: 'back', target: '.back-btn', route: '/opportunities', title: 'Back, on every page',
-    what: 'Every page has a Back button at the top left. It takes you to the page you came from.',
+    id: 'back', target: '.back-btn', route: '/contacts', title: 'Back, on every page',
+    what: 'Every page apart from your Deals home has a Back button at the top left. It takes you to the page you came from.',
     steps: [
       'Press Back to step back through the pages you opened.',
       'If you opened a page from a link, Back goes to its section instead.',
