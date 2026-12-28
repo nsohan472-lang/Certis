@@ -9,6 +9,7 @@ import { winsBetween } from './lib/mascot.js'
 const PREF_KEY = 'certis-mascot'
 export const MASCOT_IMG = '/mascot/certis.png'
 const MASCOT_VIDEO = '/mascot/certis-win.mp4'
+export const HELLO_VIDEO = '/mascot/certis-hello.mp4'
 const SHOW_MS = 8000
 
 // --- tiny external store: the queue of celebrations, and the on/off preference
@@ -51,7 +52,7 @@ export function CelebrationWatcher() {
   return null
 }
 
-const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+export const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 function Celebration({ c, onClose }) {
   const [paused, setPaused] = useState(false)
@@ -79,7 +80,7 @@ function Celebration({ c, onClose }) {
       <div className="mascot-stage" aria-hidden="true">
         {still
           ? <img src={MASCOT_IMG} alt="" />
-          : <video src={MASCOT_VIDEO} poster={MASCOT_IMG} autoPlay muted playsInline preload="auto" />}
+          : <video src={c.kind === 'hello' ? HELLO_VIDEO : MASCOT_VIDEO} poster={MASCOT_IMG} autoPlay muted playsInline preload="auto" />}
       </div>
       <div className="mascot-copy">
         <p className="mascot-name">Certis</p>
@@ -129,5 +130,36 @@ export function CertisBuddy({ compact = false }) {
         <span>{on ? 'Watching for your wins' : 'Cheers are off in Settings'}</span>
       </span>
     </button>
+  )
+}
+
+// A friendly hello right after a real Google sign-in ("Welcome, Asha!"). Respects the Settings switch.
+export function welcome(name) {
+  const first = (name || '').trim().split(/\s+/)[0]
+  celebrate({ key: 'welcome', kind: 'hello', title: first ? `Welcome, ${first}!` : 'Welcome to Certis!', body: 'Good to see you. Ask me anything below, and I will cheer right here when you win a deal.' })
+}
+
+// The waving Certis on the login page: waves once when the page opens, and again when you
+// point at, tap or focus it. Under reduced motion it stays a still picture.
+export function LoginMascot({ compact = false }) {
+  const ref = useRef(null)
+  const [playing, setPlaying] = useState(false)
+  const [waves, setWaves] = useState(0)
+  const still = reducedMotion()
+  const wave = () => { const v = ref.current; if (!v || still) return; v.currentTime = 0; v.play().catch(() => {}) }
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') wave() }
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={`login-stage${compact ? ' compact' : ''}${playing ? ' is-playing' : ''}`} onMouseEnter={wave} onClick={wave}>
+      <img className="login-mascot" src={MASCOT_IMG} alt={compact ? '' : 'Certis, the panda'} />
+      {!still && (
+        <video ref={ref} className="login-wave" src={HELLO_VIDEO} autoPlay muted playsInline preload="auto" aria-hidden="true"
+          onPlaying={() => setPlaying(true)} onPlay={() => setWaves((n) => n + 1)} />
+      )}
+      {waves > 0 && !compact && <span key={waves} className="login-bubble" aria-hidden="true">Hi there! 👋</span>}
+    </div>
   )
 }

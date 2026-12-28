@@ -52,9 +52,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .login-brand { display: flex; align-items: center; gap: 10px; }
 .login-word { font-size: 20px; font-weight: 650; color: var(--accent); letter-spacing: -.2px; }
 .login-card h1 { font-size: 24px; font-weight: 600; letter-spacing: -.3px; margin: 28px 0 4px; }
-.login-hero { margin: 12px; border-radius: 20px; background: radial-gradient(120% 90% at 30% 20%, #3a3f99 0%, #2b2f77 45%, #1c1f57 100%); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; gap: 6px; overflow: hidden; position: relative; }
+.login-hero { margin: 12px; border-radius: 20px; background: radial-gradient(55% 45% at 22% 8%, rgba(92,104,214,.42), transparent 70%), radial-gradient(85% 70% at 50% 40%, #1f2c7a 0%, #1e2b78 38%, #19236b 72%, #141b55 100%); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; gap: 6px; overflow: hidden; position: relative; }
 .login-hero::after { content: ''; position: absolute; inset: auto -20% -45% -20%; height: 70%; background: radial-gradient(closest-side, rgba(18,185,129,.28), transparent); pointer-events: none; }
-.login-mascot { width: clamp(180px, 26vw, 340px); height: auto; filter: drop-shadow(0 18px 30px rgba(0,0,0,.35)); position: relative; z-index: 1; }
+.login-stage { position: relative; z-index: 1; width: min(clamp(280px, 42vw, 560px), 60vh); aspect-ratio: 1 / 1; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.login-mascot { width: 68.4%; height: auto; transform: translateY(2%); filter: drop-shadow(0 18px 26px rgba(0,0,0,.35)); transition: opacity .35s ease; }
+.login-wave { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s ease; pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, #000 64%, transparent 98%); mask-image: radial-gradient(closest-side, #000 64%, transparent 98%); }
+.login-stage.is-playing .login-wave { opacity: 1; }
+.login-stage.is-playing .login-mascot { opacity: 0; }
+.login-bubble { position: absolute; top: 14%; left: 2%; z-index: 2; background: #fff; color: var(--accent); font-weight: 650; font-size: clamp(13px, 1.2vw, 16px); padding: 8px 14px; border-radius: 16px 16px 16px 4px; box-shadow: 0 10px 24px rgba(8,10,40,.35); white-space: nowrap; transform-origin: 90% 100%; animation: bubble-hi 4.6s ease both; pointer-events: none; }
+@keyframes bubble-hi { 0% { opacity: 0; transform: scale(.6) translateY(8px); } 8% { opacity: 1; transform: scale(1.06); } 12% { transform: scale(1); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.94) translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .login-bubble { animation: none; } }
 .login-hero-title { font-size: clamp(20px, 2.2vw, 28px); font-weight: 650; margin: 8px 0 0; letter-spacing: -.3px; position: relative; z-index: 1; }
 .login-hero-body { margin: 0; max-width: 34ch; font-size: 14px; line-height: 1.5; color: #dfe1f7; position: relative; z-index: 1; }
 @media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-hero { display: none; } }
@@ -1086,7 +1094,9 @@ td .plan-res { margin-left: 6px; }
 .login-mascot-sm { display: none; }
 @media (max-width: 860px) {
   .login { padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); min-height: 100dvh; }
-  .login-mascot-sm { display: block; width: 112px; height: 112px; object-fit: contain; margin: 0 0 6px -6px; filter: drop-shadow(0 6px 12px rgba(31,35,96,.18)); }
+  .login-mascot-sm { display: block; width: 116px; height: 116px; margin: 0 0 14px; border-radius: 50%; overflow: hidden; background: radial-gradient(85% 75% at 50% 42%, #1f2c7a, #19236b); box-shadow: 0 10px 24px rgba(31,35,96,.25); }
+  .login-mascot-sm .login-stage { width: 100%; }
+  .login-mascot-sm .login-wave { -webkit-mask-image: none; mask-image: none; }
 }
 @media (max-width: 900px) {
   .tour-card, .tour-card.center { width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
@@ -1095,3 +1105,6 @@ td .plan-res { margin-left: 6px; }
 
 /* keep scrolled-to items clear of the pinned Certis card at the bottom of the sidebar */
 .sidebar { scroll-padding-bottom: 150px; }
+
+.mascot-pop[data-kind="hello"] .mascot-stage { background: radial-gradient(85% 75% at 50% 42%, #1f2c7a, #19236b); }
+.mascot-pop[data-kind="hello"] .mascot-stage video { -webkit-mask-image: radial-gradient(closest-side, #000 70%, transparent 100%); mask-image: radial-gradient(closest-side, #000 70%, transparent 100%); }

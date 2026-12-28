@@ -19,9 +19,9 @@ import { ArticlePage, LearnPage, PrepPage } from './Learn.jsx'
 import { NewProjectPage, ProjectPage, ResourcesPage } from './Resources.jsx'
 import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_PAGES } from './Reports.jsx'
-import { CelebrationWatcher, CertisBuddy, MascotLayer, MascotStill } from './Mascot.jsx'
+import { CelebrationWatcher, CertisBuddy, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
-import { setDrawer, useDrawer, useNarrow } from './mobile.js'
+import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
 import { GuidePage, Tour, TourPrompt, startTour, useNavTip, useTour } from './Guide.jsx'
 
 export default function App() {
@@ -95,11 +95,16 @@ function Login() {
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const small = useMedia('(max-width: 860px)')
   const signIn = (user) => { dispatch({ type: 'login', user }); go('/chat') }
   const google = async () => {
-    if (!REAL_AUTH) { signIn({ name: 'Asha Rao', email: 'asha.rao@example.in' }); return }
+    if (!REAL_AUTH) {
+      signIn({ name: 'Asha Rao', email: 'asha.rao@example.in' })
+      try { if (localStorage.getItem('certis-welcome-demo') === '1') welcome('Asha Rao') } catch { /* private mode */ }
+      return
+    }
     setBusy(true); setError('')
-    try { signIn(await signInWithGoogle()) } catch (e) { setError(authMessage(e)) } finally { setBusy(false) }
+    try { const u = await signInWithGoogle(); signIn(u); welcome(u.name) } catch (e) { setError(authMessage(e)) } finally { setBusy(false) }
   }
   const submit = (e) => {
     e.preventDefault()
@@ -112,7 +117,7 @@ function Login() {
   return (
     <div className="login">
       <div className="login-card">
-        <img className="login-mascot-sm" src="/mascot/certis.png" alt="" />
+        {small && <div className="login-mascot-sm"><LoginMascot compact /></div>}
         <div className="login-brand"><Logo size={40} /><span className="login-word">Certis</span></div>
         <h1>Welcome to Certis</h1>
         <p className="muted">Sign up or log in to continue</p>
@@ -134,7 +139,8 @@ function Login() {
           : <p className="fine">By continuing, you agree to the Terms &amp; Conditions and Privacy Policy. This is a prototype with synthetic data; Google sign-in is simulated.</p>}
       </div>
       <aside className="login-hero" aria-label="Meet Certis">
-        <MascotStill className="login-mascot" />
+        {/* the big waving Certis; on small screens the panel is hidden and the badge above waves instead */}
+        {!small && <LoginMascot />}
         <p className="login-hero-title">Hi, I’m Certis.</p>
         <p className="login-hero-body">I keep your deals, people and follow-ups in one place, and I cheer when you win one.</p>
       </aside>

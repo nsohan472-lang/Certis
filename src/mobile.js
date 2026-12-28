@@ -11,3 +11,9 @@ const listeners = new Set()
 let open = false
 export function setDrawer(v) { if (open !== v) { open = v; listeners.forEach((l) => l()) } }
 export const useDrawer = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => open)
+
+// Any media query, live: useMedia('(max-width: 860px)').
+export function useMedia(query) {
+  const get = () => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches
+  return useSyncExternalStore((l) => { const m = window.matchMedia?.(query); m?.addEventListener('change', l); return () => m?.removeEventListener('change', l) }, get)
+}
