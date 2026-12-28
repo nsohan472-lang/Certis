@@ -156,16 +156,31 @@ function Login() {
 }
 
 // The Beta badge sits beside the logo. Clicking it explains what beta means here.
+// The note is fixed to the window, not the sidebar: the sidebar scrolls, so anything inside it is clipped at its edge.
 function BetaBadge() {
-  const [open, setOpen] = useState(false)
-  const ref = useClickOutside(() => setOpen(false))
+  const [pos, setPos] = useState(null)
+  const btn = useRef(null)
+  const ref = useClickOutside(() => setPos(null))
+  const toggle = () => {
+    if (pos) { setPos(null); return }
+    const r = btn.current.getBoundingClientRect()
+    const width = Math.min(280, window.innerWidth - 16)
+    setPos({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left - 8, window.innerWidth - width - 8)), width })
+  }
+  useEffect(() => {
+    if (!pos) return
+    const close = () => setPos(null)
+    window.addEventListener('resize', close)
+    window.addEventListener('scroll', close, true)
+    return () => { window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true) }
+  }, [pos])
   return (
     <span className="beta-wrap" ref={ref}>
-      <button className="beta-badge" aria-expanded={open} aria-label="Certis is in beta. What does this mean?" onClick={() => setOpen((o) => !o)} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>Beta</button>
-      {open && (
-        <div className="beta-pop" role="dialog" aria-label="About the beta">
+      <button ref={btn} className="beta-badge" aria-expanded={!!pos} aria-label="Certis is in beta. What does this mean?" onClick={toggle} onKeyDown={(e) => { if (e.key === 'Escape') setPos(null) }}>Beta</button>
+      {pos && (
+        <div className="beta-pop" role="dialog" aria-label="About the beta" style={{ top: pos.top, left: pos.left, width: pos.width }}>
           <strong>Certis is in beta</strong>
-          <p>Case story, Dashboards and the assistant are early versions. Data here is synthetic, and Gmail, Slack and WhatsApp are simulated, not connected.</p>
+          <p>Case story, Dashboards, voice and the assistant are early versions. The sample data is synthetic and WhatsApp is simulated. Gmail, Telegram and Slack bring in real messages only after you connect them in Settings.</p>
           <p className="muted">Nothing reaches a customer until you approve it in Messages.</p>
         </div>
       )}
