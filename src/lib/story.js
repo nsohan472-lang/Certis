@@ -10,13 +10,14 @@ import { personDefaults } from './people.js'
 export const STORY_CHANNELS = [
   { key: 'gmail', label: 'Gmail', icon: 'mail' },
   { key: 'slack', label: 'Slack', icon: 'slack' },
+  { key: 'telegram', label: 'Telegram', icon: 'send' },
   { key: 'whatsapp', label: 'WhatsApp', icon: 'whatsapp' },
   { key: 'call', label: 'Calls', icon: 'phone' },
   { key: 'meeting', label: 'Meetings', icon: 'calendar' },
   { key: 'stage', label: 'Deal stage', icon: 'rings' },
 ]
 export const CHANNEL_LABEL = Object.fromEntries(STORY_CHANNELS.map((c) => [c.key, c.label]))
-export const CUSTOMER_FACING = ['gmail', 'whatsapp', 'call', 'meeting']
+export const CUSTOMER_FACING = ['gmail', 'whatsapp', 'telegram', 'call', 'meeting']
 export const STAGE_PATH = ['Discovery', 'Demo', 'Proposal', 'Negotiation']
 
 export const CHAPTER_META = {
@@ -128,7 +129,7 @@ export function seedStory(now, owner) {
 }
 
 // ---------- building a story ----------
-const INT_CHANNEL = { email: 'gmail', whatsapp: 'whatsapp', call: 'call' }
+const INT_CHANNEL = { email: 'gmail', whatsapp: 'whatsapp', call: 'call', telegram: 'telegram', slack: 'slack' }
 
 // Every event for a client: seeded channel history plus what happens live in Certis
 // (approved emails and WhatsApp messages, logged calls, meetings, stage moves).
@@ -138,8 +139,9 @@ export function storyEventsFor(state, accountId) {
   const name = (id) => people.find((c) => c.id === id)?.name || ''
   const live = [
     ...state.interactions.filter((i) => ids.has(i.contactId)).map((i) => ({
-      id: i.id, accountId, at: i.at, channel: INT_CHANNEL[i.kind] || 'call', direction: 'out', from: i.by, to: name(i.contactId),
-      title: i.text.replace(/^(Email sent|WhatsApp sent|WhatsApp|Call|Email):\s*/i, ''), body: i.text, live: true,
+      id: i.id, accountId, at: i.at, channel: INT_CHANNEL[i.kind] || 'call', direction: i.direction || 'out',
+      from: i.direction === 'in' ? (i.by || name(i.contactId)) : i.by, to: i.direction === 'in' ? '' : name(i.contactId),
+      title: i.text.replace(/^(Email sent|Email received|WhatsApp sent|WhatsApp|Telegram|Slack|Call|Email):\s*/i, ''), body: i.body || i.text, live: true, imported: !!i.imported,
     })),
     ...state.meetings.filter((m) => m.accountId === accountId).map((m) => ({
       id: m.id, accountId, at: m.start, channel: 'meeting', direction: 'out', from: m.attendees?.[0] || '', to: (m.attendees || []).slice(1).join(', '), title: m.title, body: m.notes || '', live: true,

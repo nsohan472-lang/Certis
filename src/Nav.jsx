@@ -3,13 +3,14 @@
 // with fixed positions, so the sidebar's scroll area can never cut them off.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { dispatch, getState, go, useNow, useRoute, useStore } from './hooks.js'
+import { dispatch, getState, go, toast, useNow, useRoute, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { relTime } from './lib/store.js'
 import { SUGGESTIONS } from './lib/agent.js'
 import { Composer, Message, sendMessage, stopReply } from './Chat.jsx'
 import { MASCOT_IMG } from './Mascot.jsx'
 import { dismissTourPrompt, startTour, useTour } from './Guide.jsx'
+import { speak, stopSpeaking } from './Voice.jsx'
 
 // ---------- colours: every route has its own hue (each passes 3:1 on its tint) ----------
 export const NAV_COLOR = {
@@ -253,6 +254,25 @@ function ChatDock({ scopeId }) {
     return () => document.removeEventListener('keydown', key)
   }, [])
   const { seen } = useTour()
+  // Speak replies: reads each new answer aloud with Sarvam's voice. Off unless turned on; remembered.
+  const [talk, setTalk] = useState(() => { try { return localStorage.getItem('certis-speak') === '1' } catch { return false } })
+  const spoken = useRef(chat?.messages[count - 1]?.id || null)
+  const last = chat?.messages[count - 1]
+  useEffect(() => {
+    if (!last || last.role !== 'agent' || last.status !== 'done' || spoken.current === last.id) return
+    spoken.current = last.id
+    if (!talk) return
+    const text = (last.blocks || []).filter((b) => b.type === 'text' && b.text).map((b) => b.text).join(' ')
+    speak(text).catch((e) => toast(e.message))
+  }, [last?.id, last?.status, talk]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => stopSpeaking(), [])
+  const toggleTalk = () => {
+    const next = !talk
+    setTalk(next)
+    try { localStorage.setItem('certis-speak', next ? '1' : '0') } catch { /* private mode */ }
+    if (!next) stopSpeaking()
+    toast(next ? 'Certis will read its answers aloud' : 'Certis will stay quiet')
+  }
   // The tour needs the whole screen, so the chat window closes first.
   const tour = () => { closeDock(); setTimeout(() => startTour(0), 0) }
   const send = (text, attachment) => {
@@ -267,6 +287,7 @@ function ChatDock({ scopeId }) {
       <header className="ask-head">
         <img src={MASCOT_IMG} alt="" className="ask-avatar" />
         <span className="ask-title"><strong>Ask Certis</strong><span className="muted">{chat ? chat.title : scope ? `About ${scope.name}` : 'Ask about your pipeline'}</span></span>
+        <button type="button" className={`icon-btn ask-talk${talk ? ' on' : ''}`} aria-pressed={talk} aria-label="Speak replies" title={talk ? 'Speaking replies: on' : 'Speak replies'} onClick={toggleTalk}><Icon name="speaker" /></button>
         <button type="button" className="icon-btn" aria-label="Take the guided tour" title="Take the guided tour" onClick={tour}><Icon name="play" /></button>
         <button type="button" className="icon-btn" aria-label="New chat" onClick={() => setDock({ chatId: null })}><Icon name="plus" /></button>
         <button type="button" className="icon-btn" aria-label="Open full view" onClick={() => { closeDock(); go(chat ? `/chat/${chat.id}` : '/chat') }}><Icon name="expand" /></button>

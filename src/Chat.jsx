@@ -3,6 +3,7 @@ import { dispatch, getState, go, openPerson, toast, useClickOutside, useStore } 
 import { Icon } from './icons.jsx'
 import { SUGGESTIONS, chatTitle, respond } from './lib/agent.js'
 import { uid } from './lib/store.js'
+import { MicButton } from './Voice.jsx'
 
 export const THINK_MS = 700
 const running = new Map() // chatId -> timer, so Stop can cancel a reply
@@ -121,7 +122,10 @@ export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Ce
   const [file, setFile] = useState(null)
   const [history, setHistory] = useState(false)
   const fileRef = useRef(null)
+  const taRef = useRef(null)
   const histRef = useClickOutside(() => setHistory(false))
+  // What the mic heard goes into the box, to check or edit before sending.
+  const heard = (t) => { setText((prev) => (prev.trim() ? `${prev.trim()} ${t}` : t)); setTimeout(() => taRef.current?.focus(), 0) }
 
   const pickFile = async (f) => {
     if (!f) return
@@ -144,7 +148,7 @@ export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Ce
         </div>
       )}
       <label htmlFor={inputId} className="sr-only">Message</label>
-      <textarea id={inputId} rows={1} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)}
+      <textarea ref={taRef} id={inputId} rows={1} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} />
       <div className="composer-bar">
         <div className="row gap" ref={histRef}>
@@ -161,6 +165,7 @@ export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Ce
         <div className="row gap">
           <input ref={fileRef} type="file" hidden accept=".txt,.md,.csv,.pdf,text/plain,application/pdf" data-testid="attach-input"
             onChange={(e) => { pickFile(e.target.files[0]); e.target.value = '' }} />
+          <MicButton onText={heard} label="Ask by voice" className="composer-mic" />
           <button className="icon-btn" aria-label="Attach a file" onClick={() => fileRef.current.click()}><Icon name="clip" /></button>
           {working
             ? <button className="send stop" aria-label="Stop" onClick={onStop}><Icon name="stop" /></button>

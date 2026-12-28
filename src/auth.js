@@ -69,3 +69,36 @@ export async function signOutGoogle() {
   if (!REAL_AUTH) return
   try { const { auth, a } = await load(); await auth.signOut(a) } catch { /* already signed out */ }
 }
+
+// A sign-in token the app's own server functions (api/) check, so only signed-in people use voice and the connectors.
+// The simulated sign-in on localhost has none: the server answers 401, and the app says it works on the live app.
+export async function getIdToken() {
+  if (!REAL_AUTH) return "demo"
+  try {
+    const { a } = await load()
+    await a.authStateReady?.()
+    return a.currentUser ? await a.currentUser.getIdToken() : "demo"
+  } catch { return "demo" }
+}
+
+// Gmail, read-only. Asks Google for the gmail.readonly scope for the account that is signed in, and returns a
+// short-lived access token (about an hour). The token is kept in memory only, never saved.
+export const GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+export async function connectGmail(fallbackEmail = "") {
+  if (!REAL_AUTH) return { token: "demo", email: fallbackEmail } // simulated sign-in: tests answer Gmail's address
+  const { auth, a } = await load()
+  await a.authStateReady?.()
+  const provider = new auth.GoogleAuthProvider()
+  provider.addScope(GMAIL_SCOPE)
+  if (a.currentUser?.email) provider.setCustomParameters({ login_hint: a.currentUser.email })
+  let result
+  try {
+    result = a.currentUser ? await auth.reauthenticateWithPopup(a.currentUser, provider) : await auth.signInWithPopup(a, provider)
+  } catch (e) {
+    if (e?.code === "auth/user-mismatch") throw new Error("Pick the same Google account you signed in to Certis with.")
+    throw new Error(authMessage(e))
+  }
+  const cred = auth.GoogleAuthProvider.credentialFromResult(result)
+  if (!cred?.accessToken) throw new Error("Google did not give access to Gmail. Try again, and tick the Gmail box.")
+  return { token: cred.accessToken, email: result.user.email }
+}

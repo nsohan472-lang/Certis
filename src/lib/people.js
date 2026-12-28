@@ -25,6 +25,7 @@ export const PERSON_FIELDS = [
   { key: 'emails', label: 'Emails' },
   { key: 'phones', label: 'Phones' },
   { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'telegram', label: 'Telegram' },
   { key: 'location', label: 'Location' },
   { key: 'tags', label: 'Tags' },
   { key: 'description', label: 'Description' },

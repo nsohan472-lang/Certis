@@ -210,6 +210,8 @@ function DetailsTab({ c, ctx, now, setModal }) {
         return <MultiValue c={c} primaryKey="phone" altKey="altPhones" label="Phone" validate={(v) => PHONE_RE.test(v)} invalid="Enter a phone number with at least 8 digits" />
       case 'linkedin':
         return <EditValue label="LinkedIn" value={c.linkedin} placeholder="Add a LinkedIn handle" onSave={(v) => save({ linkedin: v }, 'LinkedIn', v)} />
+      case 'telegram':
+        return <EditValue label="Telegram" value={c.telegram} placeholder="Add a @username" onSave={(v) => { const h = v.trim().replace(/^@?/, v.trim() ? '@' : ''); save({ telegram: h }, 'Telegram', h) }} />
       case 'location':
         return <EditValue label="Location" value={c.location} placeholder="Add a location" onSave={(v) => save({ location: v }, 'Location', v)} />
       case 'tags':

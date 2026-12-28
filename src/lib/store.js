@@ -6,6 +6,7 @@ import { seedStory } from './story.js'
 import { reduceResources, seedResources } from './resources.js'
 import { reduceOutreach, seedOutreach } from './outreach.js'
 import { reduceReports } from './reports.js'
+import { reduceConnectors } from './connectors.js'
 
 export const HOUR = 3600 * 1000
 export const DAY = 24 * HOUR
@@ -103,6 +104,8 @@ export function seedState(now = Date.now()) {
     learning: { read: {}, quiz: {}, ready: {} },
     ...seedResources(now),
     chats: [],
+    imports: [],
+    connections: {},
     accountsView: { filters: [], sort: { key: 'lastInteraction', dir: 'desc' }, hidden: [] },
   }
 }
@@ -385,6 +388,7 @@ export function reduce(state, action, now = Date.now()) {
           log: (text, who) => logEntry(null, who || actor, text, now),
           notify: (n) => ({ id: uid('ntf'), read: false, at: now, ...n }),
         })
+        ?? reduceConnectors(state, action, now, { uid, actor, personDefaults, log: (accountId, text) => logEntry(accountId, action.actor || actor, text, now) })
         ?? state
   }
 }

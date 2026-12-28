@@ -9,6 +9,8 @@ import { MascotStill, celebrate, setMascotEnabled, useMascotEnabled } from './Ma
 import { PageHero, ViewSwitch, shortINR } from './Flair.jsx'
 import { OppsHero } from './Accounts.jsx'
 import { OppsActions } from './RecordModal.jsx'
+import { SummaryButton } from './Summary.jsx'
+import { ConnectionsSection } from './Connections.jsx'
 
 const accName = (state, id) => state.accounts.find((a) => a.id === id)?.name
 
@@ -44,12 +46,23 @@ export function OpportunitiesPage() {
   const closed = state.opportunities.filter((o) => o.stage === 'Won' || o.stage === 'Lost').length
   const rows = only ? state.opportunities.filter((o) => o.stage === only) : state.opportunities
   const maxV = Math.max(1, ...state.opportunities.map((o) => o.value))
+  const review = (state.imports || []).filter((m) => m.status === 'pending').length
+  const [view, setView] = useState(() => { try { return localStorage.getItem('certis-deals-view') === 'cards' ? 'cards' : 'table' } catch { return 'table' } })
+  const pickView = (v) => { setView(v); try { localStorage.setItem('certis-deals-view', v) } catch { /* private mode */ } }
   return (
     <div className="page">
       <PageHead icon="rings" title="Opportunities" action={<OppsActions />} />
       <div className="page-scroll">
         <OppsHero active="deals" />
-        <p className="muted pad opp-total">Active pipeline: <strong>{formatINR(total)}</strong></p>
+        <div className="opp-toolbar pad">
+          <p className="muted opp-total">Active pipeline: <strong>{formatINR(total)}</strong></p>
+          {review > 0 && <a className="opp-review-chip" href="#/settings/connections"><Icon name="inbox" size={12} /> {review} imported message{review === 1 ? '' : 's'} to review</a>}
+          <span className="grow" />
+          <div className="seg opp-view" role="radiogroup" aria-label="Show deals as">
+            <button type="button" role="radio" aria-checked={view === 'table'} className={view === 'table' ? 'on' : ''} onClick={() => pickView('table')}><Icon name="table" size={12} /> Table</button>
+            <button type="button" role="radio" aria-checked={view === 'cards'} className={view === 'cards' ? 'on' : ''} onClick={() => pickView('cards')}><Icon name="kanban" size={12} /> Cards</button>
+          </div>
+        </div>
         <div className="stage-strip" role="group" aria-label="Show deals at one stage">
           {STAGES.map((st, i) => {
             const at = state.opportunities.filter((o) => o.stage === st)
@@ -61,34 +74,66 @@ export function OpportunitiesPage() {
           })}
           {only && <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all stages</button>}
         </div>
+        {view === 'cards' ? (
+          <div className="opp-cards-wrap">
+            <ul className="opp-cards" aria-label="Opportunities">
+              {rows.map((o) => (
+                <li key={o.id} className={`opp-card st-${o.stage.toLowerCase()}`} style={{ '--sc': STAGE_HUE[o.stage] || '#4f46e5' }}>
+                  <div className="opp-card-top">
+                    <strong className="opp-card-name">{o.name}</strong>
+                    <span className="opp-card-stage">{o.stage}</span>
+                  </div>
+                  <AccLink id={o.accountId} />
+                  <div className="opp-card-val"><span className="opp-val">{formatINR(o.value)}</span><span className="opp-meter" aria-hidden="true"><span style={{ width: `${Math.round((o.value / maxV) * 100)}%` }} /></span></div>
+                  <div className="opp-card-foot">
+                    <StageSelect o={o} />
+                    <span className="muted fine-inline">{relTime(o.lastInteraction, now) || 'No contact yet'}</span>
+                  </div>
+                  <SummaryButton oppId={o.id} className="opp-card-sum" />
+                </li>
+              ))}
+            </ul>
+            {only && rows.length === 0 && <p className="muted opp-empty pad">No deals at {only} right now. <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all stages</button></p>}
+            <p className="muted pad fine">{only ? `${rows.length} of ${state.opportunities.length} opportunities, at ${only}` : `${state.opportunities.length} opportunities`}</p>
+          </div>
+        ) : (
         <div className="table-wrap">
           <table className="grid opp-grid" aria-label="Opportunities">
-            <thead><tr><th>Opportunity</th><th>Account</th><th>Stage</th><th>Value</th><th>Last interaction</th></tr></thead>
+            <thead><tr><th>Opportunity</th><th>Account</th><th>Stage</th><th>Value</th><th>Last interaction</th><th><span className="sr-only">Summary</span></th></tr></thead>
             <tbody>
               {rows.map((o) => (
                 <tr key={o.id} style={{ '--sc': STAGE_HUE[o.stage] || '#4f46e5' }} className={`opp-row st-${o.stage.toLowerCase()}`}>
                   <td><span className="opp-dot" aria-hidden="true" />{o.name}</td><td><AccLink id={o.accountId} /></td>
-                  <td>
-                    <label className="sr-only" htmlFor={`stage-${o.id}`}>Stage for {o.name}</label>
-                    <select id={`stage-${o.id}`} className="inline-select" value={o.stage}
-                      onChange={(e) => {
-                        const v = e.target.value
-                        dispatch({ type: 'updateRecord', kind: 'opportunity', id: o.id, patch: { stage: v }, logText: `moved "${o.name}" to ${v}` })
-                        toast(`${o.name}: ${v}`)
-                      }}>
-                      {STAGES.map((s) => <option key={s}>{s}</option>)}
-                    </select>
-                  </td>
+                  <td><StageSelect o={o} /></td>
                   <td><span className="opp-val">{formatINR(o.value)}</span><span className="opp-meter" aria-hidden="true"><span style={{ width: `${Math.round((o.value / maxV) * 100)}%` }} /></span></td><td>{relTime(o.lastInteraction, now)}</td>
+                  <td className="opp-sum-cell"><SummaryButton oppId={o.id} /></td>
                 </tr>
               ))}
-              {only && rows.length === 0 && <tr><td colSpan={5} className="muted opp-empty">No deals at {only} right now. <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all stages</button></td></tr>}
-              <tr className="foot"><td className="muted">{only ? `${rows.length} of ${state.opportunities.length} opportunities, at ${only}` : `${state.opportunities.length} opportunities`}</td><td /><td /><td /><td /></tr>
+              {only && rows.length === 0 && <tr><td colSpan={6} className="muted opp-empty">No deals at {only} right now. <button type="button" className="link-btn" onClick={() => setOnly('')}>Show all stages</button></td></tr>}
+              <tr className="foot"><td className="muted">{only ? `${rows.length} of ${state.opportunities.length} opportunities, at ${only}` : `${state.opportunities.length} opportunities`}</td><td /><td /><td /><td /><td /></tr>
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </div>
+  )
+}
+
+// The stage picker on a deal, in the table and on cards.
+function StageSelect({ o }) {
+  return (
+    <>
+      <label className="sr-only" htmlFor={`stage-${o.id}`}>Stage for {o.name}</label>
+      <select id={`stage-${o.id}`} className="inline-select" value={o.stage}
+        onChange={(e) => {
+          const v = e.target.value
+          dispatch({ type: 'updateRecord', kind: 'opportunity', id: o.id, patch: { stage: v }, logText: `moved "${o.name}" to ${v}` })
+          toast(`${o.name}: ${v}`)
+        }}>
+        {STAGES.map((st) => <option key={st}>{st}</option>)}
+      </select>
+    </>
   )
 }
 
@@ -96,7 +141,7 @@ export function ContactsPage() {
   const state = useStore()
   return (
     <div className="page">
-      <PageHead icon="rings" title="Opportunities" action={<OppsActions />} />
+      <PageHead icon="rings" title="Opportunities" action={<OppsActions person />} />
       <OppsHero active="people" />
       <div className="table-wrap">
         <table className="grid" aria-label="Contacts">
@@ -220,7 +265,7 @@ export function NotificationsPage() {
   )
 }
 
-export function SettingsPage() {
+export function SettingsPage({ focus = '' }) {
   const state = useStore()
   const [name, setName] = useState(state.user.name)
   return (
@@ -234,11 +279,9 @@ export function SettingsPage() {
           <input id="set-email" value={state.user.email} disabled />
           <div className="modal-foot"><button className="btn btn-primary" type="submit">Save</button></div>
         </form>
+        <ConnectionsSection focus={focus === 'connections'} />
         <h2 className="h-sm">Certis, the mascot</h2>
         <MascotSetting />
-        <h2 className="h-sm">Demo data</h2>
-        <p className="muted">All companies and people here are synthetic. Resetting restores the sample data and clears chats.</p>
-        <button className="btn" onClick={() => { if (window.confirm('Reset all demo data? Your chats and changes will be lost.')) { dispatch({ type: 'reset' }); toast('Demo data reset'); go('/chat') } }}>Reset demo data</button>
       </div>
     </div>
   )

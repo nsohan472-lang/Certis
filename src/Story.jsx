@@ -7,6 +7,7 @@ import { Icon } from './icons.jsx'
 import { formatINR, relTime } from './lib/store.js'
 import { cycleHint } from './Cycles.jsx'
 import { CHANNEL_LABEL, CHAPTER_META, STAGE_PATH, STORY_CHANNELS, buildStory, matchesEvent, storyText } from './lib/story.js'
+import { SummaryBody, useDealSummary } from './Summary.jsx'
 
 const CH_ICON = Object.fromEntries(STORY_CHANNELS.map((c) => [c.key, c.icon]))
 const OUTCOME_LABEL = { open: 'In progress', won: 'Won', lost: 'Lost' }
@@ -153,6 +154,18 @@ export function StoriesPage() {
 }
 
 // ---------- storyboard ----------
+// The same summary as the Summary button on the deal, at the top of its story.
+function StorySummary({ oppId }) {
+  const s = useDealSummary(oppId)
+  if (!s) return null
+  return (
+    <section className="panel story-summary" aria-labelledby="story-sum-h">
+      <h2 id="story-sum-h" className="h-sm"><Icon name="doc" size={14} /> Deal summary</h2>
+      <SummaryBody s={s} compact />
+    </section>
+  )
+}
+
 export function StoryBoard({ id, autoplay }) {
   const state = useStore()
   const now = useNow()
@@ -208,6 +221,8 @@ export function StoryBoard({ id, autoplay }) {
             <StagePath story={story} />
           </div>
         </section>
+
+        {story.opp && <StorySummary oppId={story.opp.id} />}
 
         <div className="story-filters inline" aria-label="Filter this story">
           {STORY_CHANNELS.filter((c) => c.key !== 'stage').map((c) => (

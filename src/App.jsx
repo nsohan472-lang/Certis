@@ -41,7 +41,7 @@ export default function App() {
     case 'tasks': page = <TasksPage />; break
     case 'meetings': page = <MeetingsPage focusId={id} />; break
     case 'notifications': page = <NotificationsPage />; break
-    case 'settings': page = <SettingsPage />; break
+    case 'settings': page = <SettingsPage focus={id || ''} key={id || 'settings'} />; break
     case 'people': page = <PersonPage id={id} key={id} />; break
     case 'search': page = <SearchPage initial={decodeURIComponent(id || '')} key={id || 'search'} />; break
     case 'messages': page = <MessagesPage />; break

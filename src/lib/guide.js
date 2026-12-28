@@ -10,7 +10,7 @@ export const NAV_HINTS = {
   '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company if needed) from any of them.',
   '/tasks': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings. The assistant can turn meeting notes into tasks.',
   '/meetings': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings.',
-  '/settings': 'Settings: your name, the Certis mascot and the demo data.',
+  '/settings': 'Settings: your name, Connections (Gmail, Telegram and Slack bring emails and chats into your deals) and the Certis mascot.',
   '/logout': 'Log out of Certis.',
   '/chat': 'The full chat view. Start a conversation with the assistant. Ask about your pipeline, or have it draft messages and update records.',
 }
@@ -92,7 +92,7 @@ export const TOUR_STEPS = [
     id: 'ask', target: '[data-nav="/chat"]', title: 'Ask Certis',
     what: 'The Certis button at the bottom right opens a chat on any page, and this tour.',
     steps: [
-      'Ask a question or give a job in plain words, such as “Summarize my active opportunities”.',
+      'Ask a question or give a job in plain words, such as “Summarize my active opportunities”. Press the mic to ask by voice, in any Indian language.',
       'On a company page it already knows which company you mean.',
     ],
     tip: 'That’s the tour. Press Finish to start working.',
