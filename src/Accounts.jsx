@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { dispatch, go, toast, useClickOutside, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { PageHero, RecordsSwitch, shortINR } from './Flair.jsx'
 import {
   ACCOUNT_COLUMNS, FUNDING_STAGES, HEADCOUNT_BANDS, OPP_COUNT_OPTIONS, REVENUE_BANDS, TIME_OPTIONS,
   filterLabel, parseCSV, relTime, uid, visibleAccounts,
@@ -53,13 +54,14 @@ export function AccountsView() {
   return (
     <div className="page">
       <header className="topbar">
-        <div className="row gap"><Icon name="building" /> <h1 className="title-sm">Accounts</h1> <span className="view-chip">▦ All</span></div>
+        <div className="row gap"><Icon name="building" /> <h1 className="title-sm">Companies &amp; people</h1> <span className="view-chip">▦ All</span></div>
         <div className="row gap">
           <input ref={csvRef} type="file" accept=".csv,text/csv" hidden data-testid="csv-input" onChange={(e) => { importCSV(e.target.files[0]); e.target.value = '' }} />
           <button className="btn" onClick={() => csvRef.current.click()}><Icon name="upload" /> Import CSV</button>
           <button className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> Create account</button>
         </div>
       </header>
+      <RecordsHero active="companies" />
 
       <div className="toolbar">
         <div className="row gap wrap">
@@ -254,5 +256,25 @@ export function Modal({ title, icon, onClose, children }) {
         {children}
       </div>
     </div>
+  )
+}
+
+// The hero shared by Companies and People: one menu tab, two views.
+export function RecordsHero({ active }) {
+  const state = useStore()
+  const now = useNow()
+  const open = state.opportunities.filter((o) => o.stage !== 'Won' && o.stage !== 'Lost')
+  const week = state.interactions.filter((i) => i.at >= now - 7 * 24 * 3600 * 1000).length
+  return (
+    <PageHero compact art={active === 'people' ? 'people' : 'building'} color={active === 'people' ? '#7c3aed' : '#2563eb'} kicker="Records"
+      title={active === 'people' ? 'Everyone you sell to, in one list' : 'The companies you sell to'}
+      stats={[
+        { label: 'Companies', value: state.accounts.length },
+        { label: 'People', value: state.contacts.length },
+        { label: 'Open pipeline', value: open.reduce((n, o) => n + o.value, 0), format: shortINR },
+        { label: 'Touchpoints this week', value: week },
+      ]}>
+      <RecordsSwitch active={active} companies={state.accounts.length} people={state.contacts.length} />
+    </PageHero>
   )
 }

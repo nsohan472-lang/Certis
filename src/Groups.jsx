@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { dispatch, go, openPerson, toast, useClickOutside, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { PageHero } from './Flair.jsx'
 import { Modal } from './Accounts.jsx'
 import { Avatar, CreatePersonModal } from './Person.jsx'
 import { formatINR, relTime, uid } from './lib/store.js'
@@ -20,6 +21,8 @@ export function GroupsPage() {
         <div className="row gap"><Icon name="people" /> <h1 className="title-sm">Groups</h1></div>
         <button className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> New group</button>
       </header>
+      <PageHero compact art="people" color="#db2777" kicker="Records" title="Lists of people you work with together"
+        stats={[{ label: 'Groups', value: state.groups.length }, { label: 'Shared with everyone', value: state.groups.filter((g) => g.visibility === 'shared').length }, { label: 'People in groups', value: new Set(state.groups.flatMap((g) => groupMembers(state, g).map((c) => c.id))).size }]} />
       <div className="table-wrap">
         <table className="grid" aria-label="Groups">
           <thead><tr><th className="sticky-col">Name</th><th>Visibility</th><th>People</th><th>Views</th><th>Creator</th><th>Created</th><th aria-label="Actions" /></tr></thead>

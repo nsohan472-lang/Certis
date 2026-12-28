@@ -20,9 +20,11 @@ test('rival summary adds up and the headline names the top rival', () => {
   assert.ok(Math.abs(rows.reduce((n, r) => n + r.shareOfLosses, 0) - 1) < 1e-9)
   assert.ok(rows.every((r, i) => i === 0 || rows[i - 1].beatUs >= r.beatUs))
   assert.match(rivalHeadline(rows), new RegExp(`^${rows[0].label} took \\d+% of the deals we lost, mostly at \\w+`))
-  // Banking and pharma losses go mostly to the global suite; automotive mostly to cheaper rivals.
-  assert.equal(rivalSummary(deals, 'bfsi')[0].key, 'suite')
-  assert.notEqual(rivalSummary(deals, 'auto')[0].key, 'suite')
+  // Banking and pharma losses go mostly to the global and Big Four firms; automotive mostly to cheaper rivals.
+  const global = ['deloitte', 'accenture', 'ey']
+  assert.ok(global.includes(rivalSummary(deals, 'bfsi')[0].key))
+  assert.ok(global.includes(rivalSummary(deals, 'pharma')[0].key))
+  assert.ok(!global.includes(rivalSummary(deals, 'auto')[0].key))
 })
 
 test('a deal playbook: similar deals, likely rival, moves in order, warning signs read from the story', () => {
@@ -44,9 +46,12 @@ test('a deal playbook: similar deals, likely rival, moves in order, warning sign
 test('open playbooks, live losses and reasons', () => {
   const s = seedState()
   assert.deepEqual(openPlaybooks(s, NOW).map((p) => p.account.id).sort(), ['acc_kaveri', 'acc_nimbus', 'acc_sgm'])
-  assert.deepEqual(liveLosses(s, NOW).map((l) => [l.accountId, l.rival]), [['acc_deccan', 'local']])
-  assert.equal(rivalOfReason('They chose a cheaper vendor'), 'local')
-  assert.equal(rivalOfReason('Our ERP vendor bundled it'), 'suite')
+  assert.deepEqual(liveLosses(s, NOW).map((l) => [l.accountId, l.rival]), [['acc_deccan', 'tcs']])
+  assert.equal(rivalOfReason('They chose a cheaper vendor'), 'tcs')
+  assert.equal(rivalOfReason('Our ERP vendor bundled it'), 'accenture')
+  assert.equal(rivalOfReason('Went with EY after a compliance review'), 'ey')
+  assert.equal(rivalOfReason('Signed with Infosys'), 'infosys')
+  assert.ok(RIVALS.every((R) => R.label && R.kind && R.color && R.how.length === 4))
   assert.equal(rivalOfReason('Not now, maybe next year'), 'none')
   assert.equal(rivalOfReason('Unknown'), null)
   const s2 = reduce(s, { type: 'updateRecord', kind: 'opportunity', id: 'opp_kaveri', patch: { stage: 'Lost' }, logText: 'moved "x" to Lost' })
@@ -82,11 +87,11 @@ test('financial-year freeze: "Showing now" needs a sign in the story; a Jan to M
 test('deals lost in Certis count in the rival shares', () => {
   const s = seedState()
   const live = liveLossRows(s, NOW)
-  assert.deepEqual(live.map((d) => [d.accountId, d.rival, d.outcome]), [['acc_deccan', 'local', 'lost']])
+  assert.deepEqual(live.map((d) => [d.accountId, d.rival, d.outcome]), [['acc_deccan', 'tcs', 'lost']])
   assert.ok(['Discovery', 'Demo', 'Proposal', 'Negotiation'].includes(live[0].lostStage))
   const deals = rivalDeals(NOW)
-  const before = rivalSummary(deals).find((r) => r.key === 'local')
-  const after = rivalSummary([...deals, ...live]).find((r) => r.key === 'local')
+  const before = rivalSummary(deals).find((r) => r.key === 'tcs')
+  const after = rivalSummary([...deals, ...live]).find((r) => r.key === 'tcs')
   assert.equal(after.beatUs, before.beatUs + 1); assert.equal(after.live, 1)
   assert.equal(after.closeAfterEntry > 0 && Number.isFinite(after.closeAfterEntry), true)
   assert.equal(Number.isFinite(after.medianGap), true)

@@ -22,10 +22,13 @@ import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
 import { AskCertis, CreateMenu, MsgButton, NAV_COLOR, NAV_GROUPS, NotifButton, colorFor, openNavFor, toggleGroup, useOpenGroups } from './Nav.jsx'
 import { GuidePage, Tour, TourPrompt, startTour, useNavTip, useTour } from './Guide.jsx'
+import { BackButton, useBack } from './Flair.jsx'
+import './flair.css'
 
 export default function App() {
   const state = useStore()
   const route = useRoute()
+  const back = useBack(route)
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
   let page
@@ -61,8 +64,9 @@ export default function App() {
   return (
     <div className="shell">
       <Sidebar section={section || 'accounts'} id={id} />
-      <main className="main">
+      <main className={`main${back ? ' has-back' : ''}`}>
         <MobileBar />
+        {back && <BackButton onBack={back} />}
         {page}
       </main>
       <PersonOverlay />
@@ -116,34 +120,41 @@ function Login() {
     signIn({ name: name || 'You', email: v })
   }
   return (
-    <div className="login">
+    <div className="login login-v2">
       <div className="login-card">
         {small && <div className="login-mascot-sm"><LoginMascot compact /></div>}
-        <div className="login-brand"><Logo size={40} /><span className="login-word">Certis</span></div>
+        <div className="login-brand"><Logo size={36} /><span className="login-word">Certis</span></div>
         <h1>Welcome to Certis</h1>
-        <p className="muted">Sign up or log in to continue</p>
-        <button className="btn btn-block" type="button" onClick={google} disabled={busy} aria-describedby={error ? 'login-error' : undefined}>
-          <span className="g-dot" aria-hidden="true">G</span> {busy ? 'Opening Google…' : 'Continue with Google'}
+        <p className="login-lead">Your deals, people and follow-ups in one place.</p>
+        <button className="btn btn-block login-google" type="button" onClick={google} disabled={busy} aria-describedby={error ? 'login-error' : undefined}>
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6.1C12.3 13.6 17.6 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.4 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.8-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.4 0-11.7-4.1-13.6-9.9l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
+          {busy ? 'Opening Google…' : 'Continue with Google'}
         </button>
         {!REAL_AUTH && <>
           <div className="or"><span>or</span></div>
           <form onSubmit={submit} className="email-row" noValidate>
             <label htmlFor="login-email" className="sr-only">Work email</label>
-            <input id="login-email" type="email" placeholder="Enter your work email..." value={email}
+            <input id="login-email" type="email" placeholder="Work email" value={email}
               onChange={(e) => { setEmail(e.target.value); setError('') }} aria-invalid={!!error} aria-describedby="login-error" />
             <button type="submit" className="icon-btn" aria-label="Continue with email"><Icon name="arrowRight" /></button>
           </form>
         </>}
         {error && <p id="login-error" className="error" role="alert">{error}</p>}
-        {REAL_AUTH
-          ? <p className="fine">Certis records your name, email and sign-in times so the team can see who tried this prototype. Everything inside the app is synthetic demo data and stays in your browser.</p>
-          : <p className="fine">By continuing, you agree to the Terms &amp; Conditions and Privacy Policy. This is a prototype with synthetic data; Google sign-in is simulated.</p>}
+        <p className="fine login-fine">{REAL_AUTH ? 'We note your name and sign-in time for this test. Everything inside is synthetic demo data.' : 'Prototype · synthetic data · simulated sign-in'}</p>
       </div>
-      <aside className="login-hero" aria-label="Meet Certis">
-        {/* the big waving Certis; on small screens the panel is hidden and the badge above waves instead */}
-        {!small && <LoginMascot />}
-        <p className="login-hero-title">Hi, I’m Certis.</p>
-        <p className="login-hero-body">I keep your deals, people and follow-ups in one place, and I cheer when you win one.</p>
+      <aside className="login-hero login-hero-v2" aria-label="Meet Certis">
+        <img className="lh-scene" src="/art/login-hero.jpg" alt="" />
+        <span className="lh-shade" aria-hidden="true" />
+        <div className="lh-chips" aria-hidden="true">
+          <span className="lh-chip c1"><b className="ok">✓</b> Deal won · ₹3.5L</span>
+          <span className="lh-chip c2"><b>3</b> follow-ups drafted</span>
+          <span className="lh-chip c3"><b>11:00</b> Rollout review</span>
+        </div>
+        {!small && <div className="lh-buddy"><LoginMascot /></div>}
+        <div className="lh-copy">
+          <p className="login-hero-title">Close more. Chase less.</p>
+          <p className="login-hero-body">I’m Certis. I draft, remind and cheer you on.</p>
+        </div>
       </aside>
     </div>
   )
@@ -203,7 +214,7 @@ function NavGroup({ g, open, children, extra }) {
 }
 
 const RAIL = [['/guide', 'help'], ['/outreach', 'mail'], ...NAV_GROUPS.flatMap((g) => g.items.map(([p, ic]) => [p, ic]))]
-const RAIL_LABEL = { '/guide': 'How to use Certis', '/outreach': 'Outreach', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
+const RAIL_LABEL = { '/contacts': 'People', '/guide': 'How to use Certis', '/outreach': 'Outreach', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
 
 function Sidebar({ section, id }) {
   const state = useStore()
@@ -222,7 +233,7 @@ function Sidebar({ section, id }) {
   const drawer = useDrawer()
   const tourOpen = useTour().open
   const navRef = useRef(null)
-  const path = section === 'dashboards' && id === 'cycles' ? '/dashboards/cycles' : `/${section}`
+  const path = section === 'dashboards' && id === 'cycles' ? '/dashboards/cycles' : section === 'contacts' || section === 'people' ? '/accounts' : `/${section}`
   // Open the group that holds the page you are on.
   useEffect(() => { openNavFor(path) }, [path])
   // Phones and tablets: the menu closes after you pick a page (unless the tour is showing it),

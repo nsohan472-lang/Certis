@@ -1,11 +1,12 @@
-// Rival playbook: how rival types closed deals like ours, and what could still go wrong in each open deal.
-// Rivals are archetypes, not real companies; the history is synthetic sample data.
+// Rival playbook: how rival firms closed deals like ours, and what could still go wrong in each open deal.
+// The rivals are named firms, but every figure and move shown for them is synthetic sample data.
 import { useMemo, useState } from 'react'
 import { dispatch, getState, go, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { CountUp, HeroArt, PageHero } from './Flair.jsx'
 import { formatINR } from './lib/store.js'
 import { DOMAINS, DOMAIN_LABEL, SIZE_BANDS } from './lib/cycles.js'
-import { EDGE_CASES, RIVAL, counterDraft, dealPlaybook, liveLossRows, liveLosses, openPlaybooks, pendingCounter, rivalDeals, rivalHeadline, rivalSummary } from './lib/rivals.js'
+import { EDGE_CASES, RIVAL, RIVAL_NOTE, counterDraft, dealPlaybook, liveLossRows, liveLosses, openPlaybooks, pendingCounter, rivalDeals, rivalHeadline, rivalSummary } from './lib/rivals.js'
 
 const EDGE_TITLE = Object.fromEntries(EDGE_CASES.map((e) => [e.key, e.title]))
 const pct = (x) => `${Math.round(x * 100)}%`
@@ -22,11 +23,19 @@ function DealPicker({ open, current }) {
   )
 }
 
+// A rival's badge: initials on its colour (our palette, never the firm's own branding).
+export function RivalBadge({ r, size = 34 }) {
+  const R = RIVAL[r.key] || r
+  const txt = R.key === 'none' ? '–' : R.label.length <= 3 ? R.label : R.label[0]
+  return <span className="rv-ava" style={{ '--rc': R.color, width: size, height: size, fontSize: size * (txt.length > 2 ? 0.3 : 0.42) }} aria-hidden="true">{txt}</span>
+}
+
 // ---------- overview ----------
 export function RivalsPage() {
   const state = useStore()
   const now = useNow()
   const [domain, setDomain] = useState('')
+  const [pick, setPick] = useState(null)
   const history = useMemo(() => rivalDeals(now), [now])
   const liveRows = liveLossRows(state, now)
   const rows = rivalSummary([...history, ...liveRows], domain)
@@ -36,6 +45,7 @@ export function RivalsPage() {
   const liveHere = liveRows.filter((d) => !domain || d.domain === domain).length
   const max = Math.max(1, ...rows.map((r) => r.beatUs))
   const lostTotal = rows.reduce((n, r) => n + r.beatUs, 0)
+  const sel = rows.find((r) => r.key === pick) || rows[0]
   return (
     <div className="page">
       <header className="topbar">
@@ -49,37 +59,33 @@ export function RivalsPage() {
         </select>
       </div>
       <div className="pad cy-page">
-        <section className="cy-hero">
-          <h2 className="cy-title">{rivalHeadline(rows)}</h2>
-          <p className="muted">Who beat us in {lostTotal} lost deals{domain ? ` in ${DOMAIN_LABEL[domain]}` : ''}{liveHere ? ` (including ${liveHere} lost in Certis)` : ''}, where in the deal they struck, and what worked when we beat them.</p>
-        </section>
-        <section className="panel" aria-label="Who beats us">
-          <h2 className="cy-h">Who beats us, and how often</h2>
-          {rows.map((r) => (
-            <div key={r.key} className="rv-bar">
-              <span className="rv-bar-name">{r.label}</span>
-              <span className="bar-track" aria-hidden="true"><span className="bar-fill" style={{ width: `${Math.round((r.beatUs / max) * 100)}%` }} /></span>
-              <span className="rv-bar-val"><strong>{pct(r.shareOfLosses)}</strong> <span className="muted">of losses · we win {pct(r.ourWinRate)} against them</span></span>
-            </div>
-          ))}
-        </section>
-        <div className="rv-cards">
-          {rows.map((r) => (
-            <article key={r.key} className="panel rv-card" aria-label={`${r.label} playbook`}>
-              <h3 className="cy-h">{r.label}</h3>
-              <div className="cy-facts rv-facts">
-                <div><span className="muted">Strikes at</span><strong>{r.where}</strong></div>
-                <div><span className="muted">Closes after joining</span><strong>{r.closeAfterEntry} days</strong></div>
-                <div><span className="muted">Price vs ours</span><strong>{gapText(r.medianGap)}</strong></div>
-              </div>
-              <h4 className="h-sm">How they close</h4>
-              <ol className="rv-moves">{r.how.map((m) => <li key={m.text}>{m.text}</li>)}</ol>
-              <h4 className="h-sm">Signs they are in the deal</h4>
-              <ul className="cy-delays">{r.signals.map((s) => <li key={s}>{s}</li>)}</ul>
-              <p className="rv-counter"><strong>What worked against them:</strong> {r.counter}</p>
-              {r.topDomains.length > 0 && <p className="muted fine-inline">Beat us most in {r.topDomains.map((d) => `${d.label} (${d.n})`).join(', ')}</p>}
-            </article>
-          ))}
+        <PageHero image="/art/rivals-hero.jpg" color="#e11d48" kicker="Insights · Rival playbook" title={rivalHeadline(rows)}
+          sub={`Who beat us in ${lostTotal} lost deals${domain ? ` in ${DOMAIN_LABEL[domain]}` : ''}${liveHere ? ` (including ${liveHere} lost in Certis)` : ''}, where in the deal they struck, and what worked when we beat them.`}
+          stats={[
+            { label: 'Deals lost', value: lostTotal },
+            { label: 'Rivals tracked', value: rows.length },
+            { label: `We win against ${rows[0]?.key === 'none' ? 'no decision' : rows[0]?.label || 'the top rival'}`, value: (rows[0]?.ourWinRate || 0) * 100, format: (n) => `${Math.round(n)}%` },
+            { label: 'Open deals in play', value: shownOpen.length },
+          ]} />
+        <div className="rv-board">
+          <section className="panel rv-rank" aria-label="Who beats us">
+            <h2 className="cy-h">Who beats us, and how often</h2>
+            <p className="muted fine-inline">Pick a rival to see how they win.</p>
+            <ol className="rv-rank-list">
+              {rows.map((r, i) => (
+                <li key={r.key} style={{ '--i': i, '--rc': r.color }}>
+                  <button type="button" className={`rv-rank-btn${sel?.key === r.key ? ' on' : ''}`} aria-pressed={sel?.key === r.key} onClick={() => setPick(r.key)}>
+                    <span className="rv-pos">{i + 1}</span>
+                    <RivalBadge r={r} />
+                    <span className="rv-rank-name"><strong>{r.label}</strong><span className="muted">{r.kind}</span></span>
+                    <span className="rv-rank-bar" aria-hidden="true"><span style={{ width: `${Math.round((r.beatUs / max) * 100)}%` }} /></span>
+                    <span className="rv-rank-val"><strong>{pct(r.shareOfLosses)}</strong><span className="muted">of losses · we win {pct(r.ourWinRate)}</span></span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+          {sel && <RivalCard key={sel.key} r={sel} />}
         </div>
         {open.length > 0 && (
           <section className="panel" aria-label="Open deals and their likely rival">
@@ -87,25 +93,22 @@ export function RivalsPage() {
             {shownOpen.length === 0 ? (
               <p className="muted">No open deals in {DOMAIN_LABEL[domain]}. <button className="link-btn" onClick={() => setDomain('')}>Show every domain</button></p>
             ) : (
-            <div className="table-wrap">
-              <table className="cy-table">
-                <thead><tr><th>Deal</th><th>Stage</th><th>Likely rival</th><th>Warning signs already showing</th><th /></tr></thead>
-                <tbody>
-                  {shownOpen.map((p) => {
-                    const seen = p.edges.filter((e) => e.seen)
-                    return (
-                      <tr key={p.account.id}>
-                        <td><a href={`#/rivals/${p.account.id}`}>{p.account.name}</a><div className="muted fine-inline">{p.domainLabel} · {formatINR(p.opp.value)}</div></td>
-                        <td>{p.stage}</td>
-                        <td>{p.likely ? p.likely.label : 'No pattern yet'}{p.likely && <div className="muted fine-inline">{p.lostTo[0].n} of {p.lost} similar losses</div>}</td>
-                        <td>{seen.length ? seen.slice(0, 2).map((e) => e.title).join('; ') + (seen.length > 2 ? `; +${seen.length - 2} more` : '') : 'None'}</td>
-                        <td><a className="btn btn-sm" href={`#/rivals/${p.account.id}`}>Open playbook</a></td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
+              <div className="rv-deals">
+                {shownOpen.map((p, i) => {
+                  const seen = p.edges.filter((e) => e.seen)
+                  return (
+                    <article key={p.account.id} className="rv-deal" style={{ '--i': i, '--rc': p.likely?.color || '#64748b' }}>
+                      <div className="row gap">{p.likely ? <RivalBadge r={p.likely} size={30} /> : <span className="rv-ava" style={{ '--rc': '#94a3b8' }} aria-hidden="true">?</span>}
+                        <div className="grow"><a href={`#/rivals/${p.account.id}`} className="rv-deal-name">{p.account.name}</a><div className="muted fine-inline">{p.domainLabel} · {formatINR(p.opp.value)} · {p.stage}</div></div>
+                        {seen.length > 0 && <span className="rv-warn-badge" title={`${seen.length} warning signs showing`}>{seen.length}<span className="sr-only"> warning signs showing</span></span>}
+                      </div>
+                      <p className="rv-deal-rival">{p.likely ? <>Likely rival: <strong>{p.likely.label}</strong> <span className="muted">({p.lostTo[0].n} of {p.lost} similar losses)</span></> : 'No pattern yet'}</p>
+                      <p className="muted fine-inline">{seen.length ? seen.slice(0, 2).map((e) => e.title).join('; ') + (seen.length > 2 ? `; +${seen.length - 2} more` : '') : 'No warning signs showing'}</p>
+                      <a className="btn btn-sm" href={`#/rivals/${p.account.id}`}>Open playbook</a>
+                    </article>
+                  )
+                })}
+              </div>
             )}
           </section>
         )}
@@ -117,9 +120,37 @@ export function RivalsPage() {
             </ul>
           </section>
         )}
-        <p className="fine">Sample data: rivals are types of competitor, not real companies, and the past deals are synthetic, generated for this prototype. Drafted messages wait in Messages until you approve them.</p>
+        <p className="fine">Sample data: {RIVAL_NOTE} Drafted messages wait in Messages until you approve them.</p>
       </div>
     </div>
+  )
+}
+
+// One rival, in detail: facts, the moves they make in order, the signs, what works, and the head-to-head.
+function RivalCard({ r }) {
+  const usWin = Math.round(r.ourWinRate * 100)
+  return (
+    <article className="panel rv-card rv-focus" style={{ '--rc': r.color }} aria-label={`${r.label} playbook`}>
+      <header className="rv-focus-head">
+        <RivalBadge r={r} size={46} />
+        <div className="grow"><h3 className="cy-h">{r.label}</h3><span className="pill rv-kind">{r.kind}</span></div>
+      </header>
+      <div className="cy-facts rv-facts">
+        <div><span className="muted">Strikes at</span><strong>{r.where}</strong></div>
+        <div><span className="muted">Closes after joining</span><strong><CountUp value={r.closeAfterEntry || 0} /> days</strong></div>
+        <div><span className="muted">Price vs ours</span><strong>{gapText(r.medianGap)}</strong></div>
+      </div>
+      <h4 className="h-sm">How they close</h4>
+      <ol className="rv-moves rv-path">{r.how.map((m, i) => <li key={m.text} style={{ '--i': i }}><span className="rv-path-dot" aria-hidden="true">{i + 1}</span><span>{m.text}</span></li>)}</ol>
+      <div className="rv-h2h" aria-label={`Head to head: we win ${usWin}%, they win ${100 - usWin}% of deals where we meet`}>
+        <div className="row between"><span><strong>We win {usWin}%</strong></span><span className="muted">{r.contested} deals where we met</span><span><strong>{r.key === 'none' ? 'No decision' : r.label} {100 - usWin}%</strong></span></div>
+        <div className="rv-h2h-bar" aria-hidden="true"><span className="us" style={{ width: `${usWin}%` }} /><span className="them" /></div>
+      </div>
+      <h4 className="h-sm">Signs they are in the deal</h4>
+      <ul className="rv-signs">{r.signals.map((x) => <li key={x}><Icon name="eye" size={11} /> {x}</li>)}</ul>
+      <p className="rv-counter"><strong>What worked against them:</strong> {r.counter}</p>
+      {r.topDomains.length > 0 && <p className="muted fine-inline">Beat us most in {r.topDomains.map((d) => `${d.label} (${d.n})`).join(', ')}</p>}
+    </article>
   )
 }
 
@@ -191,7 +222,8 @@ export function RivalDeal({ id }) {
         <div className="row gap"><DealPicker open={open} current={id} /><a className="btn btn-sm" href={`#/stories/${id}`}><Icon name="film" size={12} /> Case story</a></div>
       </header>
       <div className="pad cy-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero rv-deal-hero" style={{ '--hc': L?.color || '#e11d48' }}>
+          {L ? <ThreatGauge share={pb.lost ? pb.lostTo[0].n / pb.lost : 0} r={L} /> : <HeroArt art="chess" />}
           <h2 className="cy-title">{!L ? 'No rival pattern in similar deals yet' : isNone ? `The biggest risk is no decision: ${pb.lostTo[0].n} of ${pb.lost} similar deals we lost ended with the buyer staying on spreadsheets` : `${L.label} is the likely rival: it won ${pb.lostTo[0].n} of ${pb.lost} similar deals we lost`}</h2>
           <p className="muted">{pb.similar} similar past deals ({pb.domainLabel}{pb.basis === 'domain and size' ? `, ${bandLabel(pb.band)}` : ', every size'}): we won {pb.won} and lost {pb.lost}. This deal is on day {pb.daysOpen}, at {pb.stage}{pb.est ? `, likely to close ${day(pb.est.likely)}` : ''}.</p>
         </section>
@@ -199,6 +231,7 @@ export function RivalDeal({ id }) {
         {L && (
           <section className="panel" aria-label="How the rival closed similar deals">
             <div className="row between wrap gap"><h2 className="cy-h">{isNone ? 'How similar deals faded away' : 'How this rival closed similar deals'}</h2><span className="muted fine-inline">Median day of each step in {pb.lostTo[0].n} similar losses, counted from first contact</span></div>
+            <DayTrack steps={steps} daysOpen={pb.daysOpen} color={L.color} />
             <ol className="rv-steps" aria-label="The rival's moves in similar losses, with where this deal is now">
               {steps.map((m, i) => m.now ? (
                 <li key="now" className="rv-step now"><span className="rv-day">Day {m.day}</span><span><strong>This deal is here</strong> <span className="muted">({pb.stage})</span></span></li>
@@ -221,9 +254,9 @@ export function RivalDeal({ id }) {
         <section className="panel" aria-label="Who won similar deals">
           <h2 className="cy-h">Who won the {pb.lost} similar deals we lost</h2>
           {pb.lostTo.map((r) => (
-            <div key={r.key} className="rv-bar">
-              <span className="rv-bar-name">{r.label}</span>
-              <span className="bar-track" aria-hidden="true"><span className="bar-fill" style={{ width: `${pb.lost ? Math.round((r.n / pb.lost) * 100) : 0}%` }} /></span>
+            <div key={r.key} className="rv-bar" style={{ '--rc': RIVAL[r.key].color }}>
+              <span className="rv-bar-name"><RivalBadge r={r} size={22} /> {r.label}</span>
+              <span className="bar-track" aria-hidden="true"><span className="bar-fill rv-fill" style={{ width: `${pb.lost ? Math.round((r.n / pb.lost) * 100) : 0}%` }} /></span>
               <span className="rv-bar-val"><strong>{r.n}</strong> <span className="muted">deal{r.n === 1 ? '' : 's'}</span></span>
             </div>
           ))}
@@ -277,8 +310,39 @@ export function RivalDeal({ id }) {
             </div>
           </section>
         )}
-        <p className="fine">Sample data: rivals are types of competitor, not real companies, and the past deals are synthetic. Warning signs are read from this deal's case story. Drafts never send on their own.</p>
+        <p className="fine">Sample data: {RIVAL_NOTE} Warning signs are read from this deal's case story. Drafts never send on their own.</p>
       </div>
+    </div>
+  )
+}
+
+// How much of the similar losses the likely rival took, as a half-circle gauge.
+function ThreatGauge({ share, r }) {
+  const p = Math.max(0, Math.min(1, share))
+  const L = Math.PI * 50
+  return (
+    <div className="rv-gauge" style={{ '--rc': r.color }} role="img" aria-label={`${r.label} took ${Math.round(p * 100)}% of similar losses`}>
+      <svg viewBox="0 0 120 70" width="150" aria-hidden="true">
+        <path d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="rgba(0,0,0,.08)" strokeWidth="12" strokeLinecap="round" />
+        <path className="rv-gauge-arc" d="M10 62 A50 50 0 0 1 110 62" fill="none" stroke="currentColor" strokeWidth="12" strokeLinecap="round" strokeDasharray={L} style={{ '--off': L * (1 - p), '--len': L }} />
+      </svg>
+      <div className="rv-gauge-c" aria-hidden="true"><RivalBadge r={r} size={30} /><b>{Math.round(p * 100)}%</b><small>of similar losses</small></div>
+    </div>
+  )
+}
+
+// The rival's moves on a day line, with a pulsing marker where this deal is today.
+function DayTrack({ steps, daysOpen, color }) {
+  const maxDay = Math.max(daysOpen, ...steps.map((s) => s.day)) * 1.08 || 1
+  return (
+    <div className="rv-track" style={{ '--rc': color }} aria-hidden="true">
+      <span className="rv-track-line" /><span className="rv-track-fill" style={{ width: `${(Math.min(daysOpen, maxDay) / maxDay) * 100}%` }} />
+      {steps.map((m, i) => (
+        <span key={m.now ? 'now' : i} className={`rv-track-pt${m.now ? ' now' : m.day <= daysOpen ? ' past' : ''}${i % 2 ? ' low' : ''}`} style={{ left: `${(m.day / maxDay) * 100}%`, '--i': i }}>
+          <span className="rv-track-dot" />
+          <span className="rv-track-lbl"><b>Day {m.day}</b>{m.now ? 'This deal is here' : m.text}</span>
+        </span>
+      ))}
     </div>
   )
 }

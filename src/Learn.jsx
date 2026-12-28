@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { dispatch, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { HeroArt, ReadRing } from './Flair.jsx'
 import { formatINR, relTime } from './lib/store.js'
 import { COLLECTIONS, PASS, STATUS_LABEL, articles, grade, learningOf, prepList, prepPlan, searchArticles } from './lib/learn.js'
 
@@ -65,8 +66,10 @@ export function LearnPage() {
         <span className="muted fine-inline">{read} of {list.length} articles read</span>
       </header>
       <div className="pad kb-page">
-        <section className="kb-hero" aria-labelledby="kb-h">
+        <section className="kb-hero fl-hero" style={{ '--hc': '#0d9488' }} aria-labelledby="kb-h">
+          <HeroArt art="books" />
           <h2 id="kb-h" className="kb-h">{headline}</h2>
+          <ReadRing done={read} total={list.length} />
           <p className="muted">Each deal has a short training plan: the articles that matter for its stage, industry and likely rival, then a readiness check. {booked.length ? `${plural(booked.length, 'call')} ${booked.length === 1 ? 'is' : 'are'} booked.` : ''}</p>
         </section>
 

@@ -4,6 +4,7 @@ import { DashTabs } from './Cycles.jsx'
 import { KeyReports } from './Reports.jsx'
 import { dispatch, go, openPerson, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { PageHero, shortINR } from './Flair.jsx'
 import { Modal } from './Accounts.jsx'
 import { Avatar, CreatePersonModal } from './Person.jsx'
 import { STAGES, formatINR, relTime, uid } from './lib/store.js'
@@ -174,6 +175,8 @@ export function DuplicatesPage() {
     <div className="page">
       <Head icon="copy" title="Duplicates" />
       <div className="pad">
+        <PageHero compact art="puzzle" color="#ea580c" kicker="Records" title={pairs.length ? `${pairs.length} possible duplicate${pairs.length === 1 ? '' : 's'} to tidy up` : 'No duplicates. Your records are clean'}
+          stats={[{ label: 'To review', value: pairs.length }, { label: 'People', value: state.contacts.length }]} />
         <p className="muted">Certis flags people who share an email (in any case), or have the same name and company. Merging keeps the left record, fills its empty fields from the right one, and moves groups, notes, tasks and messages across. The merged-away record goes to Deleted items.</p>
         {pairs.length ? pairs.map(({ key, keep, drop, reason }) => (
           <section key={key} className="dup-card" aria-label={`Possible duplicate: ${keep.name} and ${drop.name}`}>
@@ -219,6 +222,13 @@ export function DashboardsPage() {
         </select>
       </Head>
       <div className="pad">
+        <PageHero art="chart" color="#4f46e5" kicker="Insights" title="Your sales at a glance" sub="Pick a report to dig in. Every chart has a table view and filters."
+          stats={[
+            { label: 'Open pipeline', value: state.opportunities.filter((o) => o.stage !== 'Won' && o.stage !== 'Lost').reduce((n, o) => n + o.value, 0), format: shortINR },
+            { label: 'Won in Certis', value: state.opportunities.filter((o) => o.stage === 'Won').reduce((n, o) => n + o.value, 0), format: shortINR },
+            { label: 'Touchpoints this week', value: week.length },
+            { label: 'Waiting for approval', value: pending, href: '#/messages' },
+          ]} />
         <KeyReports />
         <h2 className="h-sm dash-group-h">Group pipeline and activity</h2>
         <div className="kpis">

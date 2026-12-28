@@ -1,8 +1,9 @@
 // Sales cycles: how long deals take to close in each domain, stage by stage, an estimate for any deal,
 // and a check of today's open deals against that history. The history is synthetic sample data.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { HeroArt } from './Flair.jsx'
 import { formatINR } from './lib/store.js'
 import { CYCLE_STAGES, DOMAINS, DOMAIN_LABEL, SIZE_BANDS, STATUS_TEXT, THIN, allDeals, bandOf, cycleStats, domainOf, estimateClose, filterDeals, headlineOf, openDealsCheck, reliable } from './lib/cycles.js'
 
@@ -39,30 +40,33 @@ function Legend() {
   )
 }
 
-function CycleChart({ rows, selected, onSelect }) {
+function CycleChart({ rows, selected, onSelect, race = null }) {
   const [tip, setTip] = useState(null)
   const max = Math.max(30, ...rows.map((r) => r.p75)) * 1.04
   const ticks = []
   const stepDays = max > 180 ? 60 : 30
   for (let t = 0; t <= max; t += stepDays) ticks.push(t)
   const x = (d) => `${(d / max) * 100}%`
+  // During a race, each bar grows day by day and finishers get their place.
+  const order = [...rows].sort((a, b) => a.median - b.median).map((r) => r.key)
   return (
-    <div className="cy-chart" onMouseLeave={() => setTip(null)}>
+    <div className={`cy-chart${race != null ? ' racing' : ''}`} onMouseLeave={() => setTip(null)}>
       <div className="cy-rows">
-        {rows.map((r) => {
+        {rows.map((r, ri) => {
+          const done = race != null && race >= r.median
           // Each stage keeps its share of the cycle; the bar ends at the median of whole won deals.
           const sum = r.stage.reduce((n, d) => n + d, 0) || 1
           const k = r.median / sum
           let left = 0
           return (
-            <div key={r.key} className={`cy-row ${selected === r.key ? 'on' : ''}`}>
+            <div key={r.key} className={`cy-row ${selected === r.key ? 'on' : ''}${done ? ' done' : ''}`} style={{ '--i': ri }}>
               <button className="cy-name" onClick={() => onSelect(r.key)} aria-pressed={selected === r.key} aria-label={`${r.label}: median ${r.median} days, typical ${r.p25} to ${r.p75} days. Show details`}>
                 <span className="truncate">{r.label}</span>
                 <span className="muted fine-inline">{r.nWon} won of {r.n}{r.thin ? ' · too few to rely on' : ''}</span>
               </button>
               <div className="cy-track" onClick={() => onSelect(r.key)}>
                 {ticks.map((t) => <span key={t} className="cy-grid" style={{ left: x(t) }} />)}
-                <div className="cy-bar">
+                <div className="cy-bar" style={race != null ? { '--reveal': x(Math.min(race, r.median)) } : undefined}>
                   {r.stage.map((d, i) => {
                     const w = d * k
                     const seg = <span key={i} className="cy-seg" style={{ left: x(left), width: `calc(${x(w)} - 2px)`, background: STAGE_COLOR[i] }}
@@ -80,7 +84,7 @@ function CycleChart({ rows, selected, onSelect }) {
                   </span>
                 )}
               </div>
-              <div className="cy-val"><strong>{r.median} days</strong><span className="muted fine-inline">{r.p25} to {r.p75}</span></div>
+              <div className="cy-val">{done && <span className="cy-place" aria-hidden="true">{['🥇', '🥈', '🥉'][order.indexOf(r.key)] || `#${order.indexOf(r.key) + 1}`}</span>}<strong>{r.median} days</strong><span className="muted fine-inline">{r.p25} to {r.p75}</span></div>
             </div>
           )
         })}
@@ -241,6 +245,8 @@ export function CyclesPage() {
   const [sort, setSort] = useState('fast')
   const [view, setView] = useState('chart')
   const [selected, setSelected] = useState(null)
+  const [race, setRace] = useState(null)
+  const raf = useRef(0)
   const deals = useMemo(() => allDeals(state, now), [state, now])
   const shown = filterDeals(deals, { band, months, now })
   const rows = cycleStats(shown).sort((a, b) => (sort === 'win' ? b.winRate - a.winRate : sort === 'slow' ? b.median - a.median : a.median - b.median))
@@ -251,6 +257,15 @@ export function CyclesPage() {
   const fast = byMedian[0], slow = byMedian[byMedian.length - 1]
   const sel = rows.find((r) => r.key === selected) || slow
   const live = shown.filter((d) => !d.sample).length
+  const raceEnd = Math.max(30, ...rows.map((r) => r.median))
+  const startRace = () => {
+    cancelAnimationFrame(raf.current)
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setRace(raceEnd); return }
+    const t0 = performance.now(), ms = 4200
+    const tick = (t) => { const k = Math.min(1, (t - t0) / ms); setRace(raceEnd * k); if (k < 1) raf.current = requestAnimationFrame(tick) }
+    raf.current = requestAnimationFrame(tick)
+  }
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
 
   return (
     <div className="page">
@@ -280,7 +295,8 @@ export function CyclesPage() {
       <div className="pad cy-page">
         {rows.length ? (
           <>
-            <section className="cy-hero">
+            <section className="cy-hero fl-hero" style={{ '--hc': '#0891b2' }}>
+              <HeroArt art="hourglass" />
               <h2 className="cy-title">{headlineOf(rows)}</h2>
               <p className="muted">Median days from first contact to a won deal, by domain. Built from {totalClosed} closed deals{band !== 'all' ? `, ${SIZE_BANDS.find((b) => b.key === band).label}` : ''}{months ? `, closed in the last ${months} months` : ''}.</p>
               <div className="kpis">
@@ -291,8 +307,13 @@ export function CyclesPage() {
               </div>
             </section>
             <section className="panel" aria-label="Sales cycle by domain">
-              <div className="row between wrap gap"><h2 className="cy-h">Days to close, stage by stage</h2><Legend /></div>
-              {view === 'chart' ? <CycleChart rows={rows} selected={sel.key} onSelect={setSelected} /> : <CycleTable rows={rows} />}
+              <div className="row between wrap gap"><h2 className="cy-h">Days to close, stage by stage</h2>
+                <div className="row gap wrap"><Legend />{view === 'chart' && race != null && <span className="cy-race-clock" aria-live="off"><span>Day</span> <b>{Math.round(race)}</b></span>}{view === 'chart' && (
+                  <button type="button" className="btn btn-sm cy-race-btn" onClick={race != null && race < raceEnd ? () => { cancelAnimationFrame(raf.current); setRace(null) } : startRace}>
+                    <Icon name={race != null && race < raceEnd ? 'stop' : 'play'} size={11} /> {race != null && race < raceEnd ? 'Stop the race' : race != null ? 'Race again' : 'Race the industries'}
+                  </button>)}</div></div>
+              {race != null && race >= raceEnd && <p className="cy-race-done" role="status">{fast.label} closes first, in {fast.median} days. {slow.label} takes {slow.median} days, {(slow.median / Math.max(1, fast.median)).toFixed(1)}× as long. <button type="button" className="link-btn" onClick={() => setRace(null)}>Show the full chart</button></p>}
+              {view === 'chart' ? <CycleChart rows={rows} selected={sel.key} onSelect={setSelected} race={race} /> : <CycleTable rows={rows} />}
               {thin.length > 0 && <p className="cy-warn"><Icon name="help" size={12} /> {thin.map((r) => r.label).join(', ')} {thin.length === 1 ? 'has' : 'have'} fewer than {THIN} won deals under these filters, so {thin.length === 1 ? 'its figures are' : 'their figures are'} shown but left out of the headline.</p>}
               <p className="fine">Select a domain to see its detail. Bar length is the median won deal, split by each stage's share of the time. The thin line under it spans the middle half of won deals.</p>
             </section>

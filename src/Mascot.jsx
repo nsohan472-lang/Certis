@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { go, useStore } from './hooks.js'
 import { planFor } from './lib/resources.js'
 import { winsBetween } from './lib/mascot.js'
+import { fireConfetti } from './Flair.jsx'
 
 const PREF_KEY = 'certis-mascot'
 export const MASCOT_IMG = '/mascot/certis.png'
@@ -58,6 +59,8 @@ function Celebration({ c, onClose }) {
   const [paused, setPaused] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const still = reducedMotion()
+  // A won deal gets a full-screen confetti burst; readiness and team wins get a smaller one.
+  useEffect(() => { if (c.kind === 'won') fireConfetti(); else if (c.kind !== 'hello') fireConfetti({ pieces: 70 }) }, [c.kind])
   useEffect(() => {
     if (paused) return
     const t = setTimeout(() => setLeaving(true), SHOW_MS)
@@ -83,7 +86,7 @@ function Celebration({ c, onClose }) {
           : <video src={c.kind === 'hello' ? HELLO_VIDEO : MASCOT_VIDEO} poster={MASCOT_IMG} autoPlay muted playsInline preload="auto" />}
       </div>
       <div className="mascot-copy">
-        <p className="mascot-name">Certis</p>
+        <p className="mascot-name">{c.kind === 'won' ? '🎉 Certis' : 'Certis'}</p>
         <p className="mascot-title">{c.title}</p>
         <p className="mascot-body">{c.body}</p>
         {c.action && (

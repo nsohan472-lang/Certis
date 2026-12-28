@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { dispatch, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { HeroArt } from './Flair.jsx'
 import { Modal } from './Accounts.jsx'
 import { DashTabs } from './Cycles.jsx'
 import { formatINR } from './lib/store.js'
@@ -271,7 +272,8 @@ export function LeadSourcesPage() {
     <Page active="sources" actions={<button className="btn btn-sm" onClick={exportRows} disabled={!created.length}><Icon name="upload" size={12} /> Export CSV</button>}>
       <FiltersBar />
       <div className="pad rp-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
+          <HeroArt art="chart" />
           <h2 className="cy-title">{sourceHeadline(rows)}</h2>
           <p className="muted">Where leads come from, how many qualify and close, how fast, and what each channel costs. Leads are counted by the date they came in. {SAMPLE_NOTE}</p>
           <Kpis items={[
@@ -336,7 +338,8 @@ export function ClosuresPage() {
     <Page active="closures" actions={<button className="btn btn-sm" onClick={exportRows} disabled={!closed.length}><Icon name="upload" size={12} /> Export CSV</button>}>
       <FiltersBar periodLabel="Closed in" />
       <div className="pad rp-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
+          <HeroArt art="trophy" />
           <h2 className="cy-title">{closureHeadline(rows)}</h2>
           <p className="muted">Deals won, counted by the date they closed, traced back to where each lead came from. {SAMPLE_NOTE}</p>
           <Kpis items={[
@@ -428,13 +431,15 @@ export function LeaderboardPage() {
     <Page active="leaderboard">
       <FiltersBar show={['period', 'team']} periodLabel="Period" periods={LB_PERIODS} />
       <div className="pad rp-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
+          <HeroArt art="trophy" />
           <h2 className="cy-title">{top?.value == null ? `No ${m.label.toLowerCase()} recorded in the ${label}` : metric === 'response' ? `${top.rep.name} replies to new leads fastest (median ${fmt(top.value)}) in the ${label}` : `${top.rep.name} leads on ${m.label.toLowerCase()} in the ${label} (${fmt(top.value)})`}</h2>
           <p className="muted">How the sales team is doing, one measure at a time. Arrows compare with the {label.replace('last ', 'previous ')}. {me && me.rank ? `You are number ${me.rank} of ${rows.length}.` : ''} Sample team (synthetic); your own deals in Certis count for you.</p>
           <div className="seg rp-metrics" role="radiogroup" aria-label="Rank by">
             {METRICS.map((x) => <button key={x.key} role="radio" aria-checked={metric === x.key} className={metric === x.key ? 'on' : ''} onClick={() => setMetric(x.key)}>{x.label}</button>)}
           </div>
         </section>
+        {ranked.length >= 3 && <Podium rows={ranked.slice(0, 3)} fmt={fmt} metric={m.label} />}
         <Panel id="rp-lb" title={`Ranked by ${m.label.toLowerCase()}`} sub={metric === 'response' ? 'Lower is better: median hours from a lead coming in to the first contact.' : metric === 'quota' ? 'Revenue won against the target for the period (quarterly target, scaled to the period).' : 'Equal values share a rank.'}>
           <div className="table-wrap">
             <table className="cy-table rp-lb">
@@ -464,6 +469,28 @@ export function LeaderboardPage() {
   )
 }
 
+// The top three on a podium: second, first, third, rising in turn.
+function Podium({ rows, fmt, metric }) {
+  const order = [rows[1], rows[0], rows[2]]
+  const place = [2, 1, 3]
+  return (
+    <section className="lb-podium" aria-label={`Top three by ${metric.toLowerCase()}`}>
+      {order.map((r, i) => {
+        const initials = r.rep.name.split(' ').map((p) => p[0]).join('').slice(0, 2)
+        return (
+          <div key={r.rep.id} className={`lb-step p${place[i]}${r.rep.you ? ' you' : ''}`} style={{ '--i': i }}>
+            {place[i] === 1 && <img className="lb-trophy" src="/art/trophy.jpg" alt="" aria-hidden="true" />}
+            <span className="lb-ava" aria-hidden="true">{initials}</span>
+            <strong className="lb-name">{r.rep.name}{r.rep.you ? ' (you)' : ''}</strong>
+            <span className="lb-val">{fmt(r.value)}</span>
+            <span className="lb-block" aria-hidden="true"><b>{place[i]}</b></span>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
 // ---------- 4. funnel and forecast ----------
 export function FunnelPage() {
   const { leads, now } = useLeads()
@@ -478,7 +505,8 @@ export function FunnelPage() {
     <Page active="funnel">
       <FiltersBar />
       <div className="pad rp-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
+          <HeroArt art="funnel" />
           <h2 className="cy-title">{drop ? `The biggest drop is from ${rows[rows.indexOf(drop) - 1].label} to ${drop.label}: only ${pct(drop.step)} move on` : 'No leads match these filters'}</h2>
           <p className="muted">How leads move from first contact to a win, and what the open pipeline is likely to bring in. {SAMPLE_NOTE}</p>
         </section>
@@ -529,7 +557,8 @@ export function WinLossPage() {
     <Page active="winloss">
       <FiltersBar periodLabel="Closed in" />
       <div className="pad rp-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
+          <HeroArt art="chess" />
           <h2 className="cy-title">{top?.n ? `${top.reason} is the top reason deals are lost (${pct(top.share)} of losses)` : 'No lost deals with these filters'}</h2>
           <p className="muted">Why deals are won or lost, and at which stage. Leads that never qualified are left out. {SAMPLE_NOTE}</p>
           <Kpis items={[['Win rate', pct(winRate(closed))], ['Won', won.length], ['Lost', lost.length], ['Value lost', lakh(lost.reduce((a, l) => a + l.value, 0))]]} />
@@ -629,7 +658,8 @@ function SalesCostReport({ leads, now, access, meta }) {
   return (
     <>
       <p className="info-bar rp-private" role="note"><Icon name="lock" size={12} /> Private report. Access granted by {access.decidedBy} until {until}. Every view is logged on the activity log. Salaries are synthetic sample data. <button className="link-btn" onClick={() => { dispatch({ type: 'endReportAccess', report: 'salesCost' }); toast('Access ended') }}>End my access now</button></p>
-      <section className="cy-hero">
+      <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
+          <HeroArt art="chart" />
         <h2 className="cy-title">{sc.ratio == null ? 'No closures in this segment for the period' : `Every ₹1 of sales salary brought in ₹${sc.perRupee.toFixed(1)} of revenue: salary is ${pct1(sc.ratio)} of revenue won`}</h2>
         <p className="muted">Scope: {COST_SCOPE}, under India’s MSME limits revised from 1 April 2025. Salary cost is fixed monthly pay for the period plus incentives on revenue won. People outside the manufacturing desk count only the share of pay that matches their revenue from this segment.</p>
         <div className="row gap"><label className="rp-f"><span className="muted">Closed in</span><select className="inline-select" value={period} onChange={(e) => setPeriod(e.target.value)}>{COST_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label></div>
@@ -661,6 +691,8 @@ function SalesCostReport({ leads, now, access, meta }) {
 }
 
 // ---------- key reports, on the Dashboards overview ----------
+const CARD_ART = { '/dashboards/sources': 'people', '/dashboards/closures': 'chart', '/dashboards/leaderboard': 'trophy', '/dashboards/funnel': 'funnel', '/dashboards/winloss': 'chess', '/dashboards/cycles': 'hourglass' }
+
 export function KeyReports() {
   const { leads, now, state } = useLeads()
   const f = DEFAULT_FILTERS
@@ -687,10 +719,10 @@ export function KeyReports() {
       <h2 id="rp-key-h" className="h-sm">Key reports</h2>
       <p className="muted rp-sub">Figures for the last 12 months. Open a report to filter it.</p>
       <div className="rp-cards">
-        {cards.map(([to, title, what, fig]) => (
-          <a key={to} href={`#${to}`} className="rp-card"><strong>{title}</strong><span className="muted">{what}</span><span className="rp-card-fig">{fig}</span></a>
+        {cards.map(([to, title, what, fig], i) => (
+          <a key={to} href={`#${to}`} className="rp-card" style={{ '--i': i }}><img className="rp-card-art" src={`/art/${CARD_ART[to]}.jpg`} alt="" aria-hidden="true" /><strong>{title}</strong><span className="muted">{what}</span><span className="rp-card-fig">{fig} <Icon name="arrowRight" size={12} /></span></a>
         ))}
-        <a href="#/dashboards/sales-cost" className="rp-card private"><strong><Icon name="lock" size={12} /> Sales cost to closures</strong><span className="muted">Sales salary against closures for medium manufacturing companies. Private.</span>
+        <a href="#/dashboards/sales-cost" className="rp-card private" style={{ '--i': 6 }}><img className="rp-card-art" src="/art/clipboard.jpg" alt="" aria-hidden="true" /><strong><Icon name="lock" size={12} /> Sales cost to closures</strong><span className="muted">Sales salary against closures for medium manufacturing companies. Private.</span>
           <span className="rp-card-fig">{access.status === 'granted' ? 'Access open' : access.status === 'requested' ? 'Request waiting for approval' : 'Request access'}</span></a>
       </div>
     </section>

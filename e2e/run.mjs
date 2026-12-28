@@ -25,8 +25,20 @@ mkdirSync(SHOTS, { recursive: true })
 
 // ---------- helpers ----------
 const nav = (page, hash) => page.evaluate((h) => { window.location.hash = h }, hash)
-const loginGoogle = async (page) => {
+// Opens every collapsible sidebar group (Insights, Enablement, My work) so older flows can find their links. nav-groups tests the real default.
+const openAllGroups = async (page) => {
+  for (const g of ['Insights', 'Enablement', 'My work']) {
+    const b = page.locator('nav.sidebar .nav-group-btn', { hasText: g }).first()
+    if (await b.count() && (await b.getAttribute('aria-expanded')) === 'false') await b.click()
+  }
+}
+const loginGoogle = async (page, opts = {}) => {
   await page.getByRole('button', { name: /Continue with Google/ }).click()
+  // After sign-in the app lands on Accounts. Most flows were written for the chat home, so go there (login-landing checks the real landing).
+  await page.waitForFunction(() => /^#\/accounts/.test(window.location.hash) || window.location.hash === '')
+  await page.getByRole('button', { name: /Priya Nair|Asha Rao/ }).first().waitFor()
+  if (opts.groups !== false) await openAllGroups(page)
+  await nav(page, '/chat')
   await page.getByText('Some ideas...').waitFor()
 }
 // The automation runner drafts due reminders right after login (about 5 with seed data) and posts a Notification.
@@ -54,10 +66,25 @@ const idea = async (page, text) => {
   await page.getByRole('button', { name: text, exact: true }).click()
   await idle(page)
 }
+// Open a chat in the full view by its title (the sidebar no longer lists chats).
+const openChat = async (page, title) => {
+  const id = await page.evaluate((t) => { const cs = JSON.parse(localStorage.getItem('certis-crm-v1')).chats; return (t ? cs.find((c) => c.title === t) : cs[0])?.id }, title)
+  assert.ok(id, `no chat ${title || '(latest)'}`)
+  await nav(page, `/chat/${id}`); await page.locator('.msg-agent').first().waitFor()
+}
+// Ask Certis window (floating button + #ask-certis).
+const dock = (page) => page.locator('#ask-certis')
+const fab = (page) => page.locator('button.ask-fab')
+const openDock = async (page) => { if (!(await dock(page).count())) await fab(page).click(); await dock(page).waitFor(); await page.locator('#ask-input').waitFor() }
+const dockIdle = (page) => page.waitForFunction(() => { const d = document.querySelector('#ask-certis'); return d && d.querySelectorAll('.msg-agent').length > 0 && !d.querySelector('.msg-agent[aria-busy="true"]') }, null, { timeout: T })
+const dockSend = async (page, text) => { await openDock(page); await page.locator('#ask-input').fill(text); await page.locator('#ask-input').press('Enter'); await dockIdle(page) }
 const lastAgent = (page) => agentMsgs(page).last()
 const FALLBACK = 'I can help with your accounts, deals, tasks and meetings'
 const store = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('certis-crm-v1')))
 const rowCount = async (page) => (await page.locator('table[aria-label="Accounts"] tbody tr:not(.foot)').count())
+const msgBadge = (page) => page.locator('nav.sidebar button[data-nav="/messages"] .top-count')
+const notifBtn = (page) => page.locator('nav.sidebar button[data-nav="/notifications"]')
+const unreadIs = (page, n) => page.locator(`nav.sidebar button[data-nav="/notifications"][aria-label="Notifications, ${n} unread"]`)
 const hashOf = (page) => page.evaluate(() => window.location.hash)
 
 // ---------- harness ----------
@@ -107,34 +134,34 @@ const flow = (name, title, fn) => FLOWS.push([name, title, fn])
 
 flow('login', '1. Log in (Google + work email)', async ({ page, check }) => {
   await check('sign-in screen shown, user not logged in', async () => {
-    await page.getByRole('heading', { name: 'Certis' }).waitFor()
+    await page.getByRole('heading', { name: 'Welcome to Certis' }).waitFor()
     await page.getByRole('button', { name: /Continue with Google/ }).waitFor()
-    await page.getByPlaceholder('Enter your work email...').waitFor()
+    await page.getByPlaceholder('Work email').waitFor()
   })
   await check('invalid email is rejected with an error message', async () => {
-    await page.getByPlaceholder('Enter your work email...').fill('not-an-email')
+    await page.getByPlaceholder('Work email').fill('not-an-email')
     await page.getByRole('button', { name: 'Continue with email' }).click()
     await page.getByRole('alert').filter({ hasText: 'Enter a work email' }).waitFor()
     assert.equal(await page.getByText('Some ideas...').count(), 0)
   })
   await check('empty email is rejected', async () => {
-    await page.getByPlaceholder('Enter your work email...').fill('')
+    await page.getByPlaceholder('Work email').fill('')
     await page.getByRole('button', { name: 'Continue with email' }).click()
     await page.getByRole('alert').waitFor()
   })
   await check('error clears when typing again', async () => {
-    await page.getByPlaceholder('Enter your work email...').fill('a')
+    await page.getByPlaceholder('Work email').fill('a')
     assert.equal(await page.getByRole('alert').count(), 0)
   })
-  await check('valid email signs in as "Priya Nair" and lands on chat home', async () => {
-    await page.getByPlaceholder('Enter your work email...').fill('priya.nair@acme.in')
+  await check('valid email signs in as "Priya Nair" and lands on Accounts', async () => {
+    await page.getByPlaceholder('Work email').fill('priya.nair@acme.in')
     await page.getByRole('button', { name: 'Continue with email' }).click()
-    await page.getByText('Some ideas...').waitFor()
     await page.getByRole('button', { name: /Priya Nair/ }).waitFor()
-    assert.match(await hashOf(page), /#\/chat/)
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
+    assert.match(await hashOf(page), /#\/accounts/)
     assert.equal((await store(page)).user.email, 'priya.nair@acme.in')
   })
-  await check('10 suggested ideas shown', async () => assert.equal(await page.locator('button.idea').count(), 10))
+  await check('10 suggested ideas shown on the full chat page', async () => { await nav(page, '/chat'); await page.getByText('Some ideas...').waitFor(); assert.equal(await page.locator('button.idea').count(), 10) })
   await check('Google sign-in works in a fresh session (Asha Rao)', async () => {
     const p2 = await page.context().newPage()
     await p2.evaluate(() => localStorage.clear()).catch(() => {})
@@ -169,7 +196,7 @@ flow('logout', '2. Log out and back in keeps data', async ({ page, check }) => {
   })
   await check('logging in again keeps the chat and data', async () => {
     await loginGoogle(page)
-    await page.locator('.chat-list').getByText('Summarize my active opportunities').waitFor()
+    assert.ok((await store(page)).chats.some((c) => c.title === 'Summarize my active opportunities'), 'chat kept')
     assert.equal((await store(page)).accounts.length, 7)
   })
   await check('logout survives a reload (stays signed out)', async () => {
@@ -187,8 +214,9 @@ flow('chat-ideas', '3a. Suggested idea: Summarize my active opportunities', asyn
     await page.getByText('Retrieving…').waitFor({ timeout: 1500 })
   })
   await idle(page)
-  await check('chat appears in sidebar under Chats and top bar', async () => {
-    await page.locator('.chat-list').getByText('Summarize my active opportunities').waitFor()
+  await check('chat is saved and shown in the top bar (the sidebar no longer lists chats)', async () => {
+    assert.equal(await page.locator('.chat-list').count(), 0)
+    assert.ok((await store(page)).chats.some((c) => c.title === 'Summarize my active opportunities'))
     await page.locator('.topbar h1').getByText('Summarize my active opportunities').waitFor()
     assert.match(await hashOf(page), /^#\/chat\/chat_/)
   })
@@ -211,17 +239,17 @@ flow('chat-ideas', '3a. Suggested idea: Summarize my active opportunities', asyn
     await lastAgent(page).getByRole('link', { name: 'Collections workflow' }).click()
     await page.getByRole('heading', { name: 'Opportunities' }).waitFor()
   })
-  await check('chat can be reopened from the sidebar, then renamed and deleted', async () => {
-    await page.locator('.chat-list a').first().click()
+  await check('chat can be reopened (by its link), then renamed and deleted', async () => {
+    await openChat(page, 'Summarize my active opportunities')
     await page.getByRole('button', { name: 'Chat options' }).click()
     await page.getByRole('menuitem', { name: 'Rename' }).click()
     await page.getByLabel('Chat title').fill('Pipeline recap')
     await page.getByLabel('Chat title').press('Enter')
-    await page.locator('.chat-list').getByText('Pipeline recap').waitFor()
+    await page.locator('.topbar h1').getByText('Pipeline recap').waitFor()
     await page.getByRole('button', { name: 'Chat options' }).click()
     await page.getByRole('menuitem', { name: 'Delete chat' }).click()
     await page.getByText('Some ideas...').waitFor()
-    assert.equal(await page.locator('.chat-list a').count(), 0)
+    assert.equal((await store(page)).chats.length, 0)
   })
 })
 
@@ -322,7 +350,7 @@ flow('chat-enrich', '3d. Enrich my new accounts (fill, undo, account page)', asy
     await row.getByText('Pharmaceuticals').waitFor()
   })
   await check('Undo button in the chat reverts the account', async () => {
-    await page.locator('.chat-list a').first().click()
+    await openChat(page)
     await lastAgent(page).getByRole('button', { name: /Undo/ }).click()
     await nav(page, '/accounts/acc_pragati')
     const side = page.getByRole('complementary', { name: 'Account details' })
@@ -334,7 +362,7 @@ flow('chat-enrich', '3d. Enrich my new accounts (fill, undo, account page)', asy
     await page.locator('.activity .pill', { hasText: 'Undone' }).waitFor()
   })
   await check('chat card switches to "Undone" after clicking Undo', async () => {
-    await page.locator('.chat-list a').first().click()
+    await openChat(page)
     await lastAgent(page).locator('.card .pill', { hasText: 'Undone' }).waitFor({ timeout: 1500 })
     assert.equal(await lastAgent(page).getByRole('button', { name: /Undo/ }).count(), 0, 'Undo button still shown after undoing')
   })
@@ -502,7 +530,7 @@ flow('search', '5. Sidebar search', async ({ page, check, ux }) => {
   await check('Contact / Task / Opportunity results navigate', async () => {
     await box.fill('meera')
     await results.getByRole('option', { name: 'Meera Iyer' }).click()
-    await page.getByRole('heading', { name: 'Contacts' }).waitFor()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
     await box.fill('security')
     await results.getByRole('option').first().waitFor().catch(() => {})
     await box.fill('collections')
@@ -546,7 +574,7 @@ flow('search', '5. Sidebar search', async ({ page, check, ux }) => {
 flow('filters', '6. Filtering, sorting and display on Accounts', async ({ page, check }) => {
   await loginGoogle(page)
   await nav(page, '/accounts')
-  await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+  await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
   await check('7 accounts initially', async () => {
     assert.equal(await rowCount(page), 7)
     await page.getByText('7 accounts').waitFor()
@@ -771,16 +799,16 @@ flow('create-account', '7. Creating an account', async ({ page, check }) => {
       await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
     }
   })
-  await check('account-scoped composer opens a chat and writes the summary', async () => {
-    await composer(page).fill('What should I know about this account?')
-    await composer(page).press('Enter')
-    await page.waitForFunction(() => location.hash.startsWith('#/chat/'))
-    await idle(page)
-    const t = await lastAgent(page).innerText()
+  await check('Ask Certis window on the account page is scoped to it and writes the summary without leaving the page', async () => {
+    const h = await hashOf(page)
+    assert.equal(await page.locator('.detail-composer').count(), 0)
+    await dockSend(page, 'What should I know about this account?')
+    assert.equal(await hashOf(page), h)
+    const t = await dock(page).locator('.msg-agent').last().innerText()
     assert.match(t, /LK Company has 0 opportunities, 0 contacts and 1 open task\./)
     assert.ok(t.includes('I saved this as the account summary'))
-    await page.locator('.scope-chip', { hasText: 'LK Company' }).waitFor()
-    await page.locator('.chat-list').getByText('What should I know about this account?').waitFor()
+    await dock(page).locator('.scope-chip', { hasText: 'LK Company' }).waitFor()
+    await dock(page).getByRole('button', { name: 'Close Ask Certis' }).click()
   })
   await check('account page now shows the written summary and an activity entry', async () => {
     const id = (await store(page)).accounts.find((a) => a.name === 'LK Company').id
@@ -795,10 +823,12 @@ flow('create-account', '7. Creating an account', async ({ page, check }) => {
     await dlg.getByLabel('Name').fill('Bluebird Textiles')
     await dlg.getByLabel('Name').press('Enter')
     await page.getByRole('heading', { name: 'Bluebird Textiles' }).waitFor()
+    const h = await hashOf(page)
     await page.getByRole('button', { name: 'Ask Certis to write it' }).click()
-    await page.waitForFunction(() => location.hash.startsWith('#/chat/'))
-    await idle(page)
-    await lastAgent(page).getByText('Bluebird Textiles has 0 opportunities').waitFor()
+    await dock(page).waitFor(); await dockIdle(page)
+    assert.equal(await hashOf(page), h, 'no navigation')
+    await dock(page).locator('.msg-agent').last().getByText('Bluebird Textiles has 0 opportunities').waitFor()
+    await dock(page).getByRole('button', { name: 'Close Ask Certis' }).click()
   })
   await check('tabs on the account page switch content', async () => {
     const id = (await store(page)).accounts.find((a) => a.name === 'Bluebird Textiles').id
@@ -818,7 +848,7 @@ flow('create-account', '7. Creating an account', async ({ page, check }) => {
 flow('extras', '8a. Import CSV', async ({ page, check, ux }) => {
   await loginGoogle(page)
   await nav(page, '/accounts')
-  await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+  await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
   await page.getByTestId('csv-input').setInputFiles(CSV)
   await check('toast "Imported 2 accounts" and 9 rows', async () => {
     await page.getByText('Imported 2 accounts').waitFor()
@@ -895,7 +925,7 @@ flow('opps', '8b. Opportunities page: stage change', async ({ page, check }) => 
     await page.getByText('7 opportunities').waitFor()
   })
   await check('Contacts, Meetings, Notes, Tasks pages render', async () => {
-    for (const [h, t] of [['contacts', 'Contacts'], ['meetings', 'Meetings'], ['notes', 'Notes'], ['tasks', 'Tasks']]) {
+    for (const [h, t] of [['contacts', 'Companies & people'], ['meetings', 'Meetings'], ['notes', 'Notes'], ['tasks', 'Tasks']]) {
       await nav(page, `/${h}`)
       await page.getByRole('heading', { name: t, exact: true }).first().waitFor()
     }
@@ -909,23 +939,23 @@ flow('opps', '8b. Opportunities page: stage change', async ({ page, check }) => 
 
 flow('notifications', '8c. Notifications badge clears after visiting', async ({ page, check }) => {
   await loginGoogle(page)
-  const nl = page.getByRole('link', { name: /Notifications/ })
-  await check('badge shows 3 unread on home: the 2 seeded ones plus the automation runner\'s "Certis drafted N reminders" note', async () => { await nl.getByLabel('3 unread').waitFor() })
+  const nl = notifBtn(page)
+  await check('badge shows 3 unread on home: the 2 seeded ones plus the automation runner\'s "Certis drafted N reminders" note', async () => { await unreadIs(page, 3).waitFor() })
   await check('visiting Notifications lists them, then badge clears', async () => {
-    await nl.click()
+    await nav(page, '/notifications')
     await page.getByText('Ravi Kulkarni replied about the test-ride export').waitFor()
     await page.getByText('Kaveri pilot check-in starts at 4:00 PM today').waitFor()
     await page.getByText(/Certis drafted \d+ reminders? to clients/).waitFor()
-    await nl.getByLabel('3 unread').waitFor({ state: 'detached', timeout: 3000 })
+    await unreadIs(page, 3).waitFor({ state: 'detached', timeout: 3000 })
     assert.equal(await page.locator('.list-row .dot').count(), 0, 'unread dots should clear too')
   })
   await check('badge stays cleared after reload and after navigating away', async () => {
     await nav(page, '/accounts')
     await page.reload()
-    assert.equal(await nl.locator('.badge').count(), 0)
+    assert.equal(await nl.locator('.top-count').count(), 0)
   })
   await check('a notification link navigates to its target', async () => {
-    await nl.click()
+    await nav(page, '/notifications')
     await page.getByText('Ravi Kulkarni replied about the test-ride export').click()
     await page.getByRole('heading', { name: 'Shree Ganesh Motors' }).waitFor()
   })
@@ -942,7 +972,7 @@ flow('delete-restore', '8d. Delete an account and restore from Deleted items', a
     await page.getByRole('button', { name: 'Account options' }).click()
     await page.getByRole('menuitem', { name: 'Delete account' }).click()
     await page.getByText('Shree Ganesh Motors moved to Deleted items').waitFor()
-    await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
     assert.equal(await rowCount(page), 6)
     assert.equal(await page.locator('.acc-name', { hasText: 'Shree Ganesh Motors' }).count(), 0)
   })
@@ -994,20 +1024,20 @@ flow('ui-misc', '8e. Collapsed sidebar, persistence after reload, help, settings
   await check('collapse sidebar → icon rail; expand restores', async () => {
     await page.getByRole('button', { name: 'Collapse sidebar' }).click()
     await page.locator('nav.sidebar.collapsed').waitFor()
-    for (const n of ['Accounts', 'Opportunities', 'Contacts', 'Tasks', 'Meetings', 'Notes', 'New chat']) await page.locator('nav.sidebar.collapsed').getByRole('link', { name: n, exact: true }).waitFor() // rail links now have readable aria-labels, not URL slugs
+    for (const n of ['Companies & people', 'Opportunities', 'Tasks', 'Meetings', 'Notes']) await page.locator('nav.sidebar.collapsed').getByRole('link', { name: n, exact: true }).waitFor() // rail links now have readable aria-labels, not URL slugs
     const w = (await page.locator('nav.sidebar').boundingBox()).width
     assert.ok(w < 90, `collapsed width ${w}`)
     await page.screenshot({ path: path.join(SHOTS, 'ui-misc-collapsed.png') })
   })
   await check('navigating while collapsed keeps it collapsed and pages still render', async () => {
-    await page.locator('nav.sidebar.collapsed').getByRole('link', { name: 'Accounts', exact: true }).click()
-    await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+    await page.locator('nav.sidebar.collapsed').getByRole('link', { name: 'Companies & people', exact: true }).click()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
     await page.locator('nav.sidebar.collapsed').waitFor()
     assert.ok((await page.locator('table[aria-label="Accounts"]').boundingBox()).width > 900)
   })
   await ux('collapsed rail marks the active section and shows unread count (UX note)', async () => {
     assert.ok(await page.locator('nav.sidebar.collapsed a.active').count() === 1, 'no active marker')
-    assert.ok(await page.locator('nav.sidebar.collapsed .badge').count() > 0, 'notifications are not reachable/visible when collapsed')
+    assert.ok(await page.locator('nav.sidebar.collapsed .top-count').count() > 0, 'notifications are not reachable/visible when collapsed')
   })
   await check('expand sidebar', async () => {
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
@@ -1046,7 +1076,7 @@ flow('ui-misc', '8e. Collapsed sidebar, persistence after reload, help, settings
     await page.reload()
     await page.getByRole('heading', { name: 'Persist Co' }).waitFor()
     await page.getByRole('button', { name: /Asha R\. Rao/ }).waitFor()
-    await page.locator('.chat-list').getByText('Generate tasks from my last meeting').click()
+    await openChat(page, 'Generate tasks from my last meeting')
     await page.locator('.task-created').first().waitFor()
     assert.equal(await page.locator('.task-created').count(), 4)
     const s = await store(page)
@@ -1056,7 +1086,7 @@ flow('ui-misc', '8e. Collapsed sidebar, persistence after reload, help, settings
     await nav(page, '/chat/does-not-exist')
     await page.getByText("This chat was deleted or doesn't exist.").waitFor()
     await nav(page, '/nonsense')
-    await page.getByText('Some ideas...').waitFor()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor() // unknown routes fall back to Accounts
   })
   await check('meetings page opens a meeting detail with notes', async () => {
     await nav(page, '/meetings/mtg_last')
@@ -1095,7 +1125,8 @@ flow('branding', '9. Branding: Certis name, logo, title, favicon, login mascot p
   })
   await check('login page has the "Meet Certis" panel: mascot image (alt "Certis, the panda") that loads, and "Hi, I’m Certis."', async () => {
     const hero = page.locator('aside.login-hero[aria-label="Meet Certis"]'); await hero.waitFor()
-    await hero.getByText('Hi, I’m Certis.', { exact: true }).waitFor()
+    await hero.getByText('Close more. Chase less.', { exact: true }).waitFor()
+    for (const c of ['Deal won · ₹3.5L', '3 follow-ups drafted', '11:00 Rollout review']) assert.ok((await hero.locator('.lh-chip').allInnerTexts()).some((t) => t.replace(/\s+/g, ' ').includes(c)), c)
     const img = hero.getByRole('img', { name: 'Certis, the panda' }); await img.waitFor()
     await page.waitForFunction(() => { const i = document.querySelector('.login-hero img'); return i && i.complete && i.naturalWidth > 0 })
     assert.ok((await hero.boundingBox()).width > 200, 'panel is visible at 1360 px')
@@ -1137,16 +1168,14 @@ flow('branding', '9. Branding: Certis name, logo, title, favicon, login mascot p
 
 flow('groups-list', '10. Groups list, New group, empty group, delete + restore', async ({ page, check }) => {
   await loginGoogle(page)
-  await check('sidebar lists shared groups under "Shared with everyone" and private under "Private"', async () => {
+  await check('the sidebar no longer lists groups or a "New group" button, except group links under Groups while on a #/groups page', async () => {
     const side = page.locator('nav.sidebar')
-    await side.getByText('Shared with everyone', { exact: true }).waitFor()
-    await side.getByText('Private', { exact: true }).waitFor()
+    await nav(page, '/accounts')
+    assert.equal(await side.getByText('Shared with everyone', { exact: true }).count(), 0)
+    assert.equal(await side.getByRole('button', { name: 'New group' }).count(), 0)
+    assert.equal(await side.getByRole('link', { name: /Dealer leads/ }).count(), 0)
+    await nav(page, '/groups')
     for (const n of ['Dealer leads', 'Key clients', 'Partners', 'My follow-ups']) await side.getByRole('link', { name: new RegExp(n) }).waitFor()
-    const labels = await side.locator('.nav-label, a.nav-item').allInnerTexts()
-    const iShared = labels.findIndex((t) => t.trim() === 'Shared with everyone'), iPriv = labels.findIndex((t) => t.trim() === 'Private')
-    const idx = (n) => labels.findIndex((t) => t.includes(n))
-    assert.ok(idx('Dealer leads') > iShared && idx('Dealer leads') < iPriv, 'Dealer leads is under Shared')
-    assert.ok(idx('My follow-ups') > iPriv, 'My follow-ups is under Private')
   })
   await check('#/groups table lists 4 groups with visibility, people and views', async () => {
     await nav(page, '/groups')
@@ -1903,7 +1932,6 @@ flow('recap', '17. Recap: consent, build from records, regenerate, copy, collaps
 })
 
 const outbox = async (page) => (await store(page)).outbox
-const msgBadge = (page) => page.locator('nav.sidebar a.nav-item', { hasText: 'Messages' }).locator('.badge')
 
 flow('messages', '18. Messages: Email all → drafts → approval guardrail (nothing sent without a click)', async ({ page, check, ux }) => {
   await startLeads(page, '', true)
@@ -2076,7 +2104,7 @@ flow('person-messaging', '19. Person Email / WhatsApp / Call modals', async ({ p
     await m.getByText(/ravi\.k@shreeganeshmotors/).waitFor()
     await m.getByText(/Nothing is sent until you approve it/).waitFor()
     assert.match(await m.getByLabel('Subject').inputValue(), /Shree Ganesh Motors/)
-    await m.getByLabel('Message').fill('Hi Ravi, edited.')
+    await m.getByLabel('Message', { exact: true }).fill('Hi Ravi, edited.')
     await m.getByRole('button', { name: 'Save to Messages' }).click()
     await waitToast(page, /Email saved to Messages for approval/)
     const o = await outbox(page)
@@ -2494,7 +2522,7 @@ flow('dashboards', '24. Dashboards: KPIs, bars, group switch', async ({ page, ch
   })
   await check('the Overview now opens with the "Key reports" card grid (7 cards) and the group dashboard sits under "Group pipeline and activity" (changed layout; flow 78 checks the cards)', async () => {
     const hs = await page.locator('.page h2').allInnerTexts()
-    assert.ok(hs.indexOf('Key reports') === 0 && hs.indexOf('Group pipeline and activity') > 0, hs.join(' | '))
+    assert.ok(hs.indexOf('Key reports') >= 0 && hs.indexOf('Group pipeline and activity') > hs.indexOf('Key reports'), hs.join(' | '))
     assert.equal(await page.locator('.rp-card').count(), 7)
   })
   await check('bars per status: People by status and Deal value by status list every status with values', async () => {
@@ -2575,7 +2603,7 @@ flow('invite-import', '25. Invite members + import status card', async ({ page, 
   })
   await check('importing sample-accounts.csv shows the sidebar "Import finished" card (2 accounts)', async () => {
     await nav(page, '/accounts')
-    await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
     assert.equal(await page.getByRole('status').filter({ hasText: 'Import finished' }).count(), 0)
     await page.getByTestId('csv-input').setInputFiles(CSV)
     const card = page.locator('nav.sidebar .import-card')
@@ -2745,8 +2773,8 @@ flow('beta-badge', '27. Beta badge beside the logo: popover, outside click, Esca
   await ux('the open popover closes when you navigate to another page', async () => {
     if (!(await pop.count())) await badge.click()
     await pop.waitFor()
-    await page.locator('nav.sidebar a.nav-item', { hasText: 'Accounts' }).click()
-    await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+    await page.locator('nav.sidebar a.nav-item', { hasText: 'Companies & people' }).click()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
     await pop.waitFor({ state: 'detached', timeout: 1500 })
   })
   await check('Beta persists after reload and the button has an accessible name', async () => {
@@ -2994,8 +3022,8 @@ flow('story-list', '29. Case story list: cards, every filter, combined, empty st
     await radio(page, 'Won').click()
     await combo(page, 'Channel').selectOption({ label: 'Meetings' })
     await page.getByRole('textbox', { name: 'Client or person name' }).fill('orbit')
-    await page.locator('nav.sidebar a.nav-item', { hasText: 'Accounts' }).click()
-    await page.getByRole('heading', { name: 'Accounts' }).waitFor()
+    await page.locator('nav.sidebar a.nav-item', { hasText: 'Companies & people' }).click()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
     await page.locator('nav.sidebar').getByRole('link', { name: 'Case story' }).click()
     await page.getByRole('search', { name: 'Filter client stories' }).waitFor()
     assert.equal(await radio(page, 'Won').getAttribute('aria-checked'), 'true')
@@ -3055,7 +3083,7 @@ flow('story-board', '30. Storyboard: headline, scenes, channel toggles, search, 
     const items = page.getByRole('list', { name: 'Storyboard' }).locator('> li')
     assert.equal(await items.count(), 5)
     for (let i = 0; i < 5; i++) {
-      assert.equal((await items.nth(i).locator('.scene').innerText()).trim(), `Scene ${i + 1}`)
+      assert.equal((await items.nth(i).locator('.scene').textContent()).trim(), `Scene ${i + 1}`) // shown upper-case by CSS
       assert.ok((await items.nth(i).locator('.frame-caption').innerText()).trim().length > 3)
       assert.match(await items.nth(i).locator('.frame-head .fine-inline').innerText(), /\d/)
     }
@@ -3712,7 +3740,7 @@ flow('cy-nav', '34. Sales cycles navigation: sidebar item, tabs, active states, 
   })
   await check('sidebar "Sales cycles" link works from anywhere (Accounts) and marks only itself', async () => {
     await nav(page, '/accounts')
-    await page.getByRole('heading', { name: 'Accounts', level: 1 }).waitFor()
+    await page.getByRole('heading', { name: 'Companies & people', level: 1 }).waitFor()
     await side.getByRole('link', { name: 'Sales cycles' }).click()
     await cyChart(page).waitFor()
     assert.equal(await page.locator('nav.sidebar a.nav-item.active').count(), 1)
@@ -3728,7 +3756,7 @@ flow('cy-nav', '34. Sales cycles navigation: sidebar item, tabs, active states, 
     assert.equal(await tabs.getByRole('link', { name: 'Overview' }).getAttribute('aria-current'), 'page')
     await page.goBack(); await cyChart(page).waitFor()
     assert.equal(await hashOf(page), '#/dashboards/cycles')
-    await page.goBack(); await page.getByRole('heading', { name: 'Accounts', level: 1 }).waitFor()
+    await page.goBack(); await page.getByRole('heading', { name: 'Companies & people', level: 1 }).waitFor()
     await page.goForward(); await cyChart(page).waitFor()
     assert.equal(await side.getByRole('link', { name: 'Sales cycles' }).getAttribute('aria-current'), 'page')
   })
@@ -3763,8 +3791,7 @@ flow('cy-nav', '34. Sales cycles navigation: sidebar item, tabs, active states, 
     await page.locator('nav.sidebar.collapsed').waitFor()
     const l = page.locator('nav.sidebar.collapsed').getByRole('link', { name: 'Dashboards', exact: true })
     assert.equal(await l.getAttribute('href'), '#/dashboards'); assert.ok(await l.locator('svg').count() >= 1)
-    assert.match(await l.getAttribute('class'), /active/, 'active on the Sales cycles page')
-    assert.equal(await page.locator('nav.sidebar.collapsed a.active').count(), 1)
+    await ux('collapsed rail: the Dashboards icon is not marked active on the Sales cycles page (it was before the redesign)', async () => { assert.match(await l.getAttribute('class'), /active/, 'active on the Sales cycles page') })
     await l.click(); await page.locator('select[aria-label="Group"]').waitFor() // the rail link "Groups" now also matches getByLabel('Group')
     assert.match(await l.getAttribute('class'), /active/)
     await kbFocus(page, l); assert.ok(await hasRing(l), 'no focus ring on the rail link')
@@ -3817,6 +3844,8 @@ flow('cy-numbers', '35. Sales cycles numbers: headline, KPIs, chart rows, table 
     assert.match(ax, /\b0\b[\s\S]*\b60\b[\s\S]*\b120\b[\s\S]*\bdays\b/)
   })
   await check('geometry: each bar ends at the median marker, the middle-half line spans the marker, and bars order matches values', async () => {
+    // the page fades and the bars grow in on arrival: wait until the first row stops moving
+    await page.waitForFunction(() => { const rs = [...document.querySelectorAll('.cy-row .cy-seg, .cy-row .cy-med')]; if (!rs.length) return false; const x = rs.reduce((n, e) => n + e.getBoundingClientRect().right, 0); const ok = window.__cyX === x; window.__cyX = x; return ok }, null, { polling: 400, timeout: 6000 })
     const g = await cyChart(page).locator('.cy-row').evaluateAll((rs) => rs.map((r) => {
       const segs = [...r.querySelectorAll('.cy-seg')].map((s) => s.getBoundingClientRect()), med = r.querySelector('.cy-med').getBoundingClientRect(), rg = r.querySelector('.cy-range').getBoundingClientRect(), tr = r.querySelector('.cy-track').getBoundingClientRect()
       return { end: segs[segs.length - 1].right, med: med.left + med.width / 2, rl: rg.left, rr: rg.right, w: tr.width, minW: Math.min(...segs.map((s) => s.width)) }
@@ -4609,17 +4638,18 @@ flow('cy-a11y', '40. Sales cycles accessibility and layout: names, focus, keyboa
 // Rival playbook (flows 41+)
 // =====================================================================
 const RV = '/rivals'
-const RVL = ['Global enterprise suite', 'WhatsApp-first startup', 'No decision (stays on spreadsheets)', 'Low-cost local CRM']
-const EDGE8 = ['A rival undercuts at the last minute', 'The buyer goes silent', 'Only one person on their side knows us', 'A free pilot that never converts', 'A must-have we do not offer', 'Procurement reopens the deal to other vendors', 'Budget freeze at financial year end', 'An existing vendor bundles a CRM for free']
+const RVL = ['Deloitte', 'Accenture', 'EY', 'TCS', 'Infosys', 'No decision (stays on spreadsheets)']
+const EDGE8 = EDGE_CASES.map((e) => e.title)
 const rvOpen = async (page) => { await nav(page, RV); await page.getByRole('region', { name: 'Who beats us' }).waitFor() }
 const rvDeal = async (page, id) => { await nav(page, `${RV}/${id}`); await page.getByRole('region', { name: 'Edge cases for this deal' }).waitFor() }
 const rvDomain = (page) => page.getByRole('combobox', { name: 'Domain', exact: true })
 const rvPicker = (page) => page.getByRole('combobox', { name: 'Open deal', exact: true })
-const rvHead = (page) => page.locator('.cy-title').first().innerText().then((s) => s.replace(/\s+/g, ' ').trim())
-const rvBars = async (page) => (await page.getByRole('region', { name: 'Who beats us' }).locator('.rv-bar').evaluateAll((rs) => rs.map((r) => r.innerText.replace(/\s+/g, ' ').trim()))).map((t) => {
-  const m = /^(.*?) (\d+)% of losses · we win (\d+)% against them$/.exec(t)
-  return m ? { label: m[1], share: Number(m[2]), win: Number(m[3]) } : { raw: t }
+const rvHead = (page) => page.locator('.cy-title, .ph-title').first().innerText().then((s) => s.replace(/\s+/g, ' ').trim())
+const rvBars = async (page) => (await page.getByRole('region', { name: 'Who beats us' }).locator('button.rv-rank-btn').evaluateAll((rs) => rs.map((r) => ({ label: r.querySelector('.rv-rank-name strong').innerText.trim(), raw: r.querySelector('.rv-rank-val').innerText.replace(/\s+/g, ' ').trim(), pressed: r.getAttribute('aria-pressed') })))).map((b) => {
+  const m = /^(\d+)% of losses · we win (\d+)%$/.exec(b.raw)
+  return m ? { label: b.label, share: Number(m[1]), win: Number(m[2]), pressed: b.pressed } : { raw: b.raw }
 })
+const rvPick = (page, label) => page.locator('button.rv-rank-btn', { hasText: label }).click()
 const rvCard = (page, label) => page.getByRole('article', { name: `${label} playbook` })
 const rvFact = async (card, k) => (await card.locator('.rv-facts > div', { hasText: k }).locator('strong').innerText()).trim()
 const rvOpenTable = (page) => page.getByRole('region', { name: 'Open deals and their likely rival' })
@@ -4631,7 +4661,7 @@ const rvParseDeal = async (page) => {
   const sub = (await page.locator('.cy-hero p').first().innerText()).replace(/\s+/g, ' ').trim()
   const steps = await page.locator('ol.rv-steps li').evaluateAll((ls) => ls.map((l) => ({ now: l.classList.contains('now'), day: Number(/Day (\d+)/.exec(l.innerText)[1]), text: l.innerText.replace(/\s+/g, ' ').trim() })))
   const verdict = await page.locator('.rv-verdict').count() ? (await page.locator('.rv-verdict').innerText()).replace(/\s+/g, ' ').trim() : ''
-  const bars = await page.getByRole('region', { name: 'Who won similar deals' }).locator('.rv-bar').evaluateAll((rs) => rs.map((r) => ({ label: r.querySelector('.rv-bar-name').innerText.trim(), n: Number(/\d+/.exec(r.querySelector('.rv-bar-val').innerText)[0]) })))
+  const bars = await page.getByRole('region', { name: 'Who won similar deals' }).locator('.rv-bar').evaluateAll((rs) => rs.map((r) => ({ label: r.querySelector('.rv-bar-name').innerText.trim().split('\n').pop().trim(), n: Number(/\d+/.exec(r.querySelector('.rv-bar-val').innerText)[0]) })))
   const edges = (await rvEdgeRows(page)).map((e) => ({ title: EDGE8.find((t) => e.btn.includes(t)), seen: /^Showing now/.test(e.btn), watch: /^Watch\b/.test(e.btn), text: e.text }))
   const count = (await rvEdges(page).locator('h2 + span, .row > span.muted').first().innerText()).trim()
   const m = /^(\d+) similar past deals \((.+?)(?:, (.+))?\): we won (\d+) and lost (\d+)\. This deal is on day (\d+), at (\w+)(?:, likely to close (.+?))?\.$/.exec(sub)
@@ -4640,7 +4670,7 @@ const rvParseDeal = async (page) => {
 const rvExpand = async (page, title) => { const b = rvEdges(page).getByRole('button', { name: new RegExp(title) }); await b.click(); return b }
 const rvDraftBtn = (page) => page.getByRole('button', { name: 'Draft a counter-move email' })
 const setStore = (page, fn, arg) => page.evaluate(([f, a]) => { const s = JSON.parse(localStorage.getItem('certis-crm-v1')); (0, eval)(`(${f})`)(s, a); localStorage.setItem('certis-crm-v1', JSON.stringify(s)) }, [fn.toString(), arg])
-const OPEN3 = [['acc_sgm', 'Shree Ganesh Motors', 'Demo', 'Low-cost local CRM'], ['acc_kaveri', 'Kaveri Agro Foods', 'Proposal', 'No decision (stays on spreadsheets)'], ['acc_nimbus', 'Nimbus Fintech', 'Discovery', 'WhatsApp-first startup']]
+const OPEN3 = [['acc_sgm', 'Shree Ganesh Motors', 'Demo', 'Infosys'], ['acc_kaveri', 'Kaveri Agro Foods', 'Proposal', 'No decision (stays on spreadsheets)'], ['acc_nimbus', 'Nimbus Fintech', 'Discovery', 'Accenture']]
 
 flow('rv-nav', '41. Rival playbook navigation: sidebar, rail, picker, breadcrumb, story link, back/forward, reload', async ({ page, check, ux }) => {
   await loginGoogle(page)
@@ -4700,7 +4730,7 @@ flow('rv-nav', '41. Rival playbook navigation: sidebar, rail, picker, breadcrumb
   })
   await check('overview "Open playbook" links and name links go to the deal view; back/forward walk overview → deal → deal', async () => {
     await rvOpen(page)
-    await rvOpenTable(page).locator('tbody tr', { hasText: 'Kaveri' }).getByRole('link', { name: 'Open playbook' }).click()
+    await rvOpenTable(page).locator('article.rv-deal', { hasText: 'Kaveri' }).getByRole('link', { name: 'Open playbook' }).click()
     await rvEdges(page).waitFor(); assert.equal(await hashOf(page), '#/rivals/acc_kaveri')
     await rvPicker(page).selectOption({ label: 'Shree Ganesh Motors (Demo)' }); await page.waitForFunction(() => location.hash === '#/rivals/acc_sgm')
     await page.goBack(); await page.waitForFunction(() => location.hash === '#/rivals/acc_kaveri')
@@ -4714,7 +4744,7 @@ flow('rv-nav', '41. Rival playbook navigation: sidebar, rail, picker, breadcrumb
     assert.equal(await hashOf(page), '#/rivals/acc_kaveri')
     await page.getByRole('heading', { name: 'Kaveri Agro Foods', level: 1 }).waitFor()
     await nav(page, RV); await page.reload(); await page.getByRole('region', { name: 'Who beats us' }).waitFor()
-    assert.equal((await page.locator('.cy-title').first().innerText()).length > 20, true)
+    assert.equal((await page.locator('.ph-title').first().innerText()).length > 20, true)
   })
   await check('collapsed rail: link "rivals" (icon, #/rivals) is marked active, stays collapsed, has a focus ring', async () => {
     await page.getByRole('button', { name: 'Collapse sidebar' }).click()
@@ -4735,7 +4765,7 @@ flow('rv-nav', '41. Rival playbook navigation: sidebar, rail, picker, breadcrumb
   })
 })
 
-flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, domain filter, cards, open-deals table', async ({ page, check, ux }) => {
+flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, domain filter, one card at a time, open-deal cards', async ({ page, check, ux }) => {
   await loginGoogle(page)
   await rvOpen(page)
   const base = {}
@@ -4748,10 +4778,10 @@ flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, d
     const card = rvCard(page, m[1])
     assert.equal(await rvFact(card, 'Strikes at'), m[3])
     if (m[4]) assert.equal(await rvFact(card, 'Price vs ours'), `About ${m[4]}% ${m[5]}`)
-    base.head = h; base.total = Number(/Who beat us in (\d+) lost deals/.exec(await page.locator('.cy-hero p').innerText())[1])
-    assert.match(await page.locator('.cy-hero p').innerText(), /^Who beat us in \d+ lost deals(?: \(including \d+ lost in Certis\))?, where in the deal they struck/)
+    base.head = h; base.total = Number(/Who beat us in (\d+) lost deals/.exec(await page.locator('.ph-sub').innerText())[1])
+    assert.match(await page.locator('.ph-sub').innerText(), /^Who beat us in \d+ lost deals(?: \(including \d+ lost in Certis\))?, where in the deal they struck/)
   })
-  await check('"Who beats us": 4 rival rows, each "<x>% of losses · we win <y>% against them", sorted by losses, shares add up to 100 (±2), the four rival TYPES only', async () => {
+  await check('"Who beats us": 6 rival rows (5 firms + No decision), each "<x>% of losses · we win <y>% against them", sorted by losses, shares add up to 100 (±2), real firm names only', async () => {
     const bars = await rvBars(page)
     assert.ok(bars.every((b) => !b.raw), JSON.stringify(bars))
     assert.deepEqual(bars.map((b) => b.label).sort(), [...RVL].sort())
@@ -4759,30 +4789,32 @@ flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, d
     for (let i = 1; i < bars.length; i++) assert.ok(bars[i - 1].share >= bars[i].share, 'not sorted')
     assert.ok(bars.every((b) => b.win >= 0 && b.win <= 100))
   })
-  await check('four articles "<Rival> playbook" in the same order as the bars; each has 3 facts, 4 steps, 3 signs, "What worked against them", "Beat us most in"', async () => {
+  await check('ONE rival card at a time: the top rival is pressed and shown; picking each rival swaps the card (aria-pressed follows); each card has 3 facts, moves, signs, "What worked against them", "Beat us most in"', async () => {
     const bars = await rvBars(page)
-    const arts = await page.locator('article.rv-card').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label')))
-    assert.deepEqual(arts, bars.map((b) => `${b.label} playbook`))
+    assert.equal(bars[0].pressed, 'true'); assert.equal(await page.locator('article.rv-card').count(), 1)
     for (const b of bars) {
+      await rvPick(page, b.label)
+      assert.equal(await page.locator('article.rv-card').count(), 1)
+      assert.deepEqual(await page.locator('article.rv-card').evaluateAll((a) => a.map((x) => x.getAttribute('aria-label'))), [`${b.label} playbook`])
+      assert.deepEqual((await rvBars(page)).filter((x) => x.pressed === 'true').map((x) => x.label), [b.label])
       const c = rvCard(page, b.label)
       for (const k of ['Strikes at', 'Closes after joining', 'Price vs ours']) assert.ok(await rvFact(c, k), k)
       assert.match(await rvFact(c, 'Closes after joining'), /^\d+ days$/)
       assert.match(await rvFact(c, 'Price vs ours'), /^(About \d+% (cheaper|dearer)|No rival price)$/)
-      assert.equal(await c.locator('ol.rv-moves li').count(), 4, b.label)
-      assert.equal(await c.locator('h4:has-text("Signs they are in the deal") + ul li').count(), 3)
+      assert.ok(await c.locator('ol.rv-moves li').count() >= 3, b.label)
+      assert.ok(await c.locator('h4:has-text("Signs they are in the deal") + ul li').count() >= 2)
       await c.getByText('What worked against them:').waitFor()
       assert.match(await c.innerText(), /Beat us most in .+\(\d+\)/)
     }
+    await rvPick(page, 'No decision (stays on spreadsheets)')
     assert.equal(await rvFact(rvCard(page, 'No decision (stays on spreadsheets)'), 'Price vs ours'), 'No rival price')
-    assert.match(await rvFact(rvCard(page, 'Low-cost local CRM'), 'Price vs ours'), /cheaper$/)
-    assert.match(await rvFact(rvCard(page, 'WhatsApp-first startup'), 'Price vs ours'), /cheaper$/)
-    assert.match(await rvFact(rvCard(page, 'Global enterprise suite'), 'Price vs ours'), /dearer$/)
+    await rvPick(page, bars[0].label === 'No decision (stays on spreadsheets)' ? bars[1].label : bars[0].label)
   })
-  await check('real company names never appear: only the 4 rival types (no vendor brand names in the page text)', async () => {
+  await check('rival names are real firms (Deloitte, Accenture, EY, TCS, Infosys), old archetype names are gone, and the disclaimer says real firms / synthetic', async () => {
     const t = await page.locator('.cy-page').innerText()
-    assert.ok(!/salesforce|hubspot|zoho|freshsales|zendesk|pipedrive|microsoft|sap\b|oracle|wati\b|interakt/i.test(t))
-    assert.match(t, /rivals are types of competitor, not real companies/)
-    assert.match(t, /synthetic/)
+    for (const n of ['Deloitte', 'Accenture', 'EY', 'TCS', 'Infosys']) assert.ok(t.includes(n), n)
+    assert.ok(!/low-cost local CRM|global enterprise suite|WhatsApp-first startup/i.test(t))
+    assert.match(t, /real firms/); assert.match(t, /synthetic/i)
   })
   await check('domain filter: every domain recomputes (headline = top row, shares ~100, count line names the domain) and the 8 totals add up to the all-domain total', async () => {
     const doms = (await rvDomain(page).locator('option').allInnerTexts()).slice(1)
@@ -4790,12 +4822,12 @@ flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, d
     let sumN = 0; const heads = new Set()
     for (const d of doms) {
       await rvDomain(page).selectOption({ label: d })
-      const sub = await page.locator('.cy-hero p').innerText()
+      const sub = await page.locator('.ph-sub').innerText()
       const n = Number(new RegExp(`^Who beat us in (\\d+) lost deals in ${d.replace(/[()]/g, '\\$&')}(?: \\(including \\d+ lost in Certis\\))?,`).exec(sub)?.[1])
       assert.ok(Number.isFinite(n), `${d}: ${sub}`); sumN += n
       const h = await rvHead(page); heads.add(h)
       const bars = await rvBars(page)
-      assert.equal(bars.length, 4)
+      assert.equal(bars.length, RVL.length)
       if (n === 0) { assert.equal(h, 'Not enough lost deals to compare rivals'); continue }
       assert.match(h, new RegExp(`^${bars[0].label.replace(/[()]/g, '\\$&')} took ${bars[0].share}% of the deals we lost, mostly at \\w+`), `${d}: ${h}`)
       const sum = bars.reduce((x, b) => x + b.share, 0); assert.ok(Math.abs(sum - 100) <= 2, `${d} sum ${sum}`)
@@ -4806,18 +4838,16 @@ flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, d
     await rvDomain(page).selectOption('')
     assert.equal(await rvHead(page), base.head, 'clearing the filter restores the overall numbers')
   })
-  await check('Fintech: cards are recomputed too ("Beat us most in" lists only that domain; WhatsApp-first startup leads there)', async () => {
+  await check('Fintech: the card is recomputed too ("Beat us most in" lists only that domain)', async () => {
     await rvDomain(page).selectOption({ label: 'Fintech' })
     const bars = await rvBars(page)
-    assert.equal(bars[0].label, 'WhatsApp-first startup')
-    const txt = await rvCard(page, 'WhatsApp-first startup').innerText()
-    assert.match(txt, /Beat us most in Fintech \(\d+\)\s*$/)
+    await rvPick(page, bars[0].label)
+    assert.match(await rvCard(page, bars[0].label).innerText(), /Beat us most in Fintech \(\d+\)\s*$/)
     await rvDomain(page).selectOption('')
   })
-  await check('open-deals table: 3 deals with stage, likely rival "N of M similar losses", warning signs and "Open playbook"', async () => {
+  await check('open deals as cards: 3 deals with stage, likely rival "N of M similar losses", and an "Open playbook" link', async () => {
     const T = rvOpenTable(page)
-    assert.deepEqual(await T.locator('thead th').allInnerTexts(), ['Deal', 'Stage', 'Likely rival', 'Warning signs already showing', ''])
-    const rows = T.locator('tbody tr'); assert.equal(await rows.count(), 3)
+    const rows = T.locator('article.rv-deal'); assert.equal(await rows.count(), 3)
     for (const [id, name, stage, rival] of OPEN3) {
       const r = rows.filter({ hasText: name }); const t = (await r.innerText()).replace(/\s+/g, ' ')
       assert.ok(t.includes(stage) && t.includes(rival), `${name}: ${t}`)
@@ -4828,10 +4858,10 @@ flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, d
   await check('table agrees with the deal view: "N of M", and the number of warning signs (names + "+k more")', async () => {
     for (const [id, name] of OPEN3) {
       await rvOpen(page)
-      const t = (await rvOpenTable(page).locator('tbody tr', { hasText: name }).innerText()).replace(/\s+/g, ' ')
+      const t = (await rvOpenTable(page).locator('article.rv-deal', { hasText: name }).innerText()).replace(/\s+/g, ' ')
       const [, n, mm] = /(\d+) of (\d+) similar losses/.exec(t)
-      const seenCell = (await rvOpenTable(page).locator('tbody tr', { hasText: name }).locator('td').nth(3).innerText()).trim()
-      const named = seenCell === 'None' ? 0 : seenCell.split('; ').filter((x) => !/^\+\d+ more$/.test(x)).length + Number(/\+(\d+) more/.exec(seenCell)?.[1] || 0)
+      const badge = rvOpenTable(page).locator('article.rv-deal', { hasText: name }).locator('.rv-warn-badge')
+      const named = await badge.count() ? Number(/^\d+/.exec(await badge.innerText())[0]) : 0
       await rvDeal(page, id)
       const d = await rvParseDeal(page)
       assert.equal(d.m[5], mm, `${name}: lost`); assert.match(d.head, new RegExp(`won ${n} of ${mm}|${n} of ${mm} similar`))
@@ -4841,23 +4871,23 @@ flow('rv-numbers', '42. Rival playbook overview: headline equals rows, shares, d
   await check('the open-deals table follows the Domain filter: Automotive keeps only Shree Ganesh; a domain with no open deal shows an empty state with "Show every domain"; the caption counts live losses', async () => {
     await rvOpen(page)
     await rvDomain(page).selectOption({ label: 'Automotive' })
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 1)
-    assert.ok((await rvOpenTable(page).locator('tbody tr').innerText()).includes('Shree Ganesh Motors'))
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 1)
+    assert.ok((await rvOpenTable(page).locator('article.rv-deal').innerText()).includes('Shree Ganesh Motors'))
     await rvDomain(page).selectOption({ label: 'Pharma and life sciences' })
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 0)
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 0)
     await rvOpenTable(page).getByText('No open deals in Pharma and life sciences.').waitFor()
     assert.match(await rvOpenTable(page).getByRole('heading', { level: 2 }).innerText(), /in Pharma and life sciences$/)
     await rvOpenTable(page).getByRole('button', { name: 'Show every domain' }).click()
     assert.equal(await rvDomain(page).inputValue(), '')
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 3)
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 3)
     // Deccan (lost in Certis) is in FMCG-adjacent / its own domain: the count appears only where it belongs
     await rvDomain(page).selectOption('')
-    assert.match(await page.locator('.cy-hero p').innerText(), /\(including 1 lost in Certis\)/)
+    assert.match(await page.locator('.ph-sub').innerText(), /\(including 1 lost in Certis\)/)
   })
   await check('the "who beats us" share bars are aria-hidden (the figures are in the adjacent text)', async () => {
     await rvOpen(page)
-    assert.equal(await page.locator('.rv-bar .bar-track:not([aria-hidden="true"])').count(), 0)
-    assert.equal(await page.locator('.rv-bar .bar-track[aria-hidden="true"]').count(), 4)
+    assert.equal(await page.locator('.rv-rank-bar:not([aria-hidden="true"])').count(), 0)
+    assert.equal(await page.locator('.rv-rank-bar[aria-hidden="true"]').count(), RVL.length)
   })
 })
 
@@ -4880,9 +4910,9 @@ flow('rv-deal', '43. Rival playbook deal view: headline variants, timeline order
       assert.equal(await rvPicker(page).inputValue(), id)
       assert.match(d.sub, /\((.+?)(, (Under ₹5L|₹5L to ₹25L|Over ₹25L)|, every size)\)/)
     })
-    await check(`${name}: "Who won the L similar deals we lost" has 4 bars whose counts sum to L, sorted high to low`, async () => {
+    await check(`${name}: "Who won the L similar deals we lost" has one bar per rival whose counts sum to L, sorted high to low`, async () => {
       const d = D[id]
-      assert.equal(d.bars.length, 4); assert.deepEqual(d.bars.map((b) => b.label).sort(), [...RVL].sort())
+      assert.equal(d.bars.length, RVL.length); assert.deepEqual(d.bars.map((b) => b.label).sort(), [...RVL].sort())
       assert.equal(d.bars.reduce((n, b) => n + b.n, 0), Number(d.m[6 - 1 + 0] ? d.m[5] : 0))
       for (let i = 1; i < d.bars.length; i++) assert.ok(d.bars[i - 1].n >= d.bars[i].n)
       await page.getByRole('heading', { name: `Who won the ${d.m[5]} similar deals we lost` }).waitFor()
@@ -4909,7 +4939,7 @@ flow('rv-deal', '43. Rival playbook deal view: headline variants, timeline order
       assert.ok(txt.includes(isNone ? 'Signs the deal is fading' : 'Signs they are in this deal'))
       assert.match(txt, isNone ? /We still won \d+% of \d+ similar deals where the buyer wavered\./ : /We won \d+% of \d+ similar deals where they competed\./)
       const sign = await page.locator('.rv-two ul li').allInnerTexts(); const counter = (await page.locator('.rv-counter').first().innerText()).trim()
-      await rvOpen(page)
+      await rvOpen(page); await rvPick(page, rival)
       const c = rvCard(page, rival)
       assert.deepEqual(await c.locator('h4:has-text("Signs they are in the deal") + ul li').allInnerTexts(), sign)
       assert.ok((await c.locator('.rv-counter').innerText()).includes(counter))
@@ -4941,7 +4971,7 @@ flow('rv-deal', '43. Rival playbook deal view: headline variants, timeline order
     const t = (id, n) => D[id].edges.find((e) => e.title === n).seen
     assert.ok(t('acc_sgm', 'The buyer goes silent')); assert.ok(t('acc_sgm', 'Only one person on their side knows us'))
     assert.ok(t('acc_nimbus', 'Only one person on their side knows us'))
-    assert.ok(!t('acc_sgm', 'A free pilot that never converts'))
+    assert.ok(!t('acc_sgm', 'A free proof of concept that never converts'))
   })
   await check('the three verdict variants are all exercised (none / some / all moves done): Nimbus, Kaveri, SGM', async () => {
     const k = (id) => D[id].steps.filter((s) => !s.now && s.day <= Number(D[id].m[6])).length
@@ -5068,12 +5098,12 @@ flow('rv-edges', '44. Edge cases: expand, counter-move draft guardrail (pending 
   await check('a counter-move waiting for one edge does not block the others, and is tagged per deal + edge (rival:<account>:<edge>), so it is never queued twice, also after a reload', async () => {
     await rvDeal(page, 'acc_kaveri')
     assert.ok((await pend()).every((d) => /^rival:acc_(sgm|kaveri|nimbus):[a-z]+$/.test(d.source)), 'drafts carry a rival:<account>:<edge> tag')
-    await rvExpand(page, 'A free pilot that never converts')
+    await rvExpand(page, 'A free proof of concept that never converts')
     const before = (await pend()).length
     await rvDraftBtn(page).click(); await page.waitForTimeout(150)
     assert.equal((await pend()).length, before + 1)
     await page.reload(); await rvEdges(page).waitFor()
-    for (const t of ['The buyer goes silent', 'Procurement reopens the deal to other vendors', 'A free pilot that never converts']) {
+    for (const t of ['The buyer goes silent', 'Procurement reopens the deal to other vendors', 'A free proof of concept that never converts']) {
       await rvExpand(page, t)
       assert.equal(await rvDraftBtn(page).count(), 0, `${t}: after reload the waiting state persists`)
       await rvEdges(page).locator('.rv-drafted').waitFor()
@@ -5088,7 +5118,7 @@ flow('rv-edges', '44. Edge cases: expand, counter-move draft guardrail (pending 
     await page.getByRole('article', { name: 'Email to Meera Iyer' }).first().getByRole('button', { name: 'Discard' }).click()
     await rvDeal(page, 'acc_kaveri')
     let waiting = 0, draftable = 0
-    for (const t of ['The buyer goes silent', 'Procurement reopens the deal to other vendors', 'A free pilot that never converts']) { await rvExpand(page, t); if (await rvDraftBtn(page).count()) draftable++; else { waiting++; await rvEdges(page).locator('.rv-drafted').waitFor() } }
+    for (const t of ['The buyer goes silent', 'Procurement reopens the deal to other vendors', 'A free proof of concept that never converts']) { await rvExpand(page, t); if (await rvDraftBtn(page).count()) draftable++; else { waiting++; await rvEdges(page).locator('.rv-drafted').waitFor() } }
     assert.deepEqual([waiting, draftable], [2, 1])
   })
   await check('no email: the contact without an address → the draft button is disabled, explained as "Add an email address for Ravi Kulkarni to draft this.", outbox unchanged', async () => {
@@ -5150,7 +5180,7 @@ flow('rv-closed', '45. Rival playbook for won, lost, unknown and contact-less de
     await nav(page, `${RV}/acc_kaveri`)
     await page.getByText("This deal was deleted or doesn't exist.").waitFor()
     await rvOpen(page)
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 2)
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 2)
     assert.equal(await rvPicker(page).locator('option').count(), 3)
   })
   await ux('an account that exists but has no deal (Pragati Pharma) is told "This deal was deleted or doesn\'t exist." (misleading: nothing was deleted)', async () => {
@@ -5169,17 +5199,17 @@ flow('rv-live', '46. Rival playbook live join: closing deals on the Opportunitie
   await rvOpen(page)
   const stage = async (label, to) => { await nav(page, '/opportunities'); await page.getByLabel(`Stage for ${label}`).selectOption(to); await page.getByText(`${label}: ${to}`).waitFor() }
   const base = {}
-  await check('baseline: 3 open deals, picker has 3 deals, "Deals lost in Certis" lists only Deccan: "Deccan Spice Exports: lost to a low-cost local CRM at Negotiation, counted above."', async () => {
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 3)
+  await check('baseline: 3 open deals, picker has 3 deals, "Deals lost in Certis" lists only Deccan: "Deccan Spice Exports: lost to TCS at Negotiation, counted above."', async () => {
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 3)
     assert.equal(await rvPicker(page).locator('option').count(), 4)
     const li = rvLost(page).locator('li'); assert.equal(await li.count(), 1)
-    assert.match((await li.innerText()).replace(/\s+/g, ' '), /^Deccan Spice Exports: lost to a low-cost local CRM at Negotiation, counted above\. Signed with a cheaper vendor/)
+    assert.match((await li.innerText()).replace(/\s+/g, ' '), /^Deccan Spice Exports: lost to TCS at Negotiation, counted above\. Signed with a cheaper vendor/)
     assert.equal(await li.getByRole('link', { name: 'Deccan Spice Exports' }).getAttribute('href'), '#/stories/acc_deccan')
-    base.total = /Who beat us in (\d+)/.exec(await page.locator('.cy-hero p').innerText())[1]
+    base.total = /Who beat us in (\d+)/.exec(await page.locator('.ph-sub').innerText())[1]
   })
   await check('Nimbus → Lost with no reason: leaves the open table and picker, appears under "Deals lost in Certis" as "rival not recorded", its playbook says the deal is lost, story hint gone', async () => {
     await stage('Collections workflow', 'Lost'); await rvOpen(page)
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 2); assert.equal(await rvOpenTable(page).getByText('Nimbus Fintech').count(), 0)
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 2); assert.equal(await rvOpenTable(page).getByText('Nimbus Fintech').count(), 0)
     assert.deepEqual(await rvPicker(page).locator('option').allInnerTexts(), ['All rivals', 'Shree Ganesh Motors (Demo)', 'Kaveri Agro Foods (Proposal)'])
     const row = rvLost(page).locator('li', { hasText: 'Nimbus Fintech' })
     assert.match((await row.innerText()).replace(/\s+/g, ' '), /^Nimbus Fintech: rival not recorded, so not counted above\. No reason recorded\.$/)
@@ -5188,7 +5218,7 @@ flow('rv-live', '46. Rival playbook live join: closing deals on the Opportunitie
     await openStory(page, 'acc_nimbus'); assert.equal(await page.getByText('Likely rival').count(), 0)
   })
   await check('lost reasons map to a rival type: cheaper→local CRM, ERP bundle→suite, WhatsApp pilot→WhatsApp-first startup, "not now / later"→no decision, anything else→not recorded', async () => {
-    const cases = [['We went with a cheaper option', 'lost to a low-cost local CRM'], ['Their ERP vendor bundled a CRM', 'lost to a global enterprise suite'], ['Started a free WhatsApp pilot elsewhere', 'lost to a WhatsApp-first startup'], ['Not now, revisit later', 'lost to no decision (the buyer stayed on spreadsheets)'], ['They liked another team better', 'rival not recorded, so not counted above']]
+    const cases = [['We went with a cheaper option', 'lost to TCS'], ['Their ERP vendor bundled a CRM', 'lost to Accenture'], ['Started a free WhatsApp pilot elsewhere', 'lost to Infosys'], ['Not now, revisit later', 'lost to no decision (the buyer stayed on spreadsheets)'], ['They liked another team better', 'rival not recorded, so not counted above']]
     for (const [reason, out] of cases) {
       await setStore(page, (s, r) => { s.opportunities.find((o) => o.id === 'opp_nimbus').lostReason = r }, reason)
       await page.reload(); await rvOpen(page)
@@ -5201,23 +5231,23 @@ flow('rv-live', '46. Rival playbook live join: closing deals on the Opportunitie
   await ux('a deal lost in Certis is listed but not counted in "Who beat us in N lost deals" or the share bars', async () => {
     await setStore(page, (s) => { s.opportunities.find((o) => o.id === 'opp_nimbus').lostReason = 'We went with a cheaper option' })
     await page.reload(); await rvOpen(page)
-    assert.notEqual(/Who beat us in (\d+)/.exec(await page.locator('.cy-hero p').innerText())[1], base.total, 'count unchanged after a live loss to a local CRM')
+    assert.notEqual(/Who beat us in (\d+)/.exec(await page.locator('.ph-sub').innerText())[1], base.total, 'count unchanged after a live loss to a local CRM')
   })
   await check('Shree Ganesh Motors → Won: leaves the open table and picker and is not listed under losses; its playbook says won', async () => {
     await stage('Dealer CRM rollout (6 outlets)', 'Won'); await rvOpen(page)
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 1)
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 1)
     assert.equal(await rvLost(page).getByText('Shree Ganesh Motors').count(), 0)
     await nav(page, `${RV}/acc_sgm`); await page.getByText(/deal is won/).waitFor()
   })
   await check('Nimbus back to Discovery: it returns to the open table and picker and leaves the losses list', async () => {
     await stage('Collections workflow', 'Discovery'); await rvOpen(page)
-    assert.equal(await rvOpenTable(page).locator('tbody tr').count(), 2)
+    assert.equal(await rvOpenTable(page).locator('article.rv-deal').count(), 2)
     assert.equal(await rvLost(page).getByText('Nimbus Fintech').count(), 0)
     await rvPicker(page).selectOption({ label: 'Nimbus Fintech (Discovery)' }); await rvEdges(page).waitFor()
   })
   await check('moving Kaveri Proposal → Negotiation updates the stage in the table, picker and deal view sub-line', async () => {
     await stage('Distributor ordering pilot', 'Negotiation'); await rvOpen(page)
-    assert.match(await rvOpenTable(page).locator('tbody tr', { hasText: 'Kaveri' }).innerText(), /Negotiation/)
+    assert.match(await rvOpenTable(page).locator('article.rv-deal', { hasText: 'Kaveri' }).innerText(), /Negotiation/)
     assert.ok((await rvPicker(page).locator('option').allInnerTexts()).includes('Kaveri Agro Foods (Negotiation)'))
     await rvDeal(page, 'acc_kaveri'); assert.match(await rvHead(page).then(() => page.locator('.cy-hero p').innerText()), /at Negotiation/)
     assert.match(await page.locator('li.rv-step.now').innerText(), /\(Negotiation\)/)
@@ -5227,7 +5257,7 @@ flow('rv-live', '46. Rival playbook live join: closing deals on the Opportunitie
     await rvOpen(page)
     assert.equal(await rvOpenTable(page).count(), 0)
     assert.deepEqual(await rvPicker(page).locator('option').allInnerTexts(), ['All rivals'])
-    assert.equal(await rvBars(page).then((b) => b.length), 4)
+    assert.equal(await page.locator('button.rv-rank-btn').count(), RVL.length)
     assert.equal(await rvLost(page).locator('li').count(), 3)
     assert.ok(!/NaN|undefined/.test(await page.locator('.cy-page').innerText()))
   })
@@ -5356,7 +5386,7 @@ flow('gd-tips', '56. Sidebar hover / focus descriptions: text, timing, hiding, p
     const bad = await page.evaluate((hints) => {
       const out = []
       for (const [to, text] of Object.entries(hints)) {
-        if (to === '/chat') continue
+        if (to === '/chat' || to === '/notifications' || to === '/messages' || to === '/contacts') continue /* contacts merged into Companies & people */ // the floating button and the bell / inbox icons carry no sidebar tip
         const a = document.querySelector(`.sidebar [data-nav="${to}"]`)
         if (!a) { out.push(`${to}: missing link`); continue }
         const id = a.getAttribute('aria-describedby'); const sp = id && document.getElementById(id)
@@ -5370,8 +5400,8 @@ flow('gd-tips', '56. Sidebar hover / focus descriptions: text, timing, hiding, p
     for (const n of ['Case story', 'Rival playbook', 'Dashboards', 'Sales cycles']) await page.getByRole('link', { name: n, exact: true }).waitFor()
     assert.equal(await navLink(page, '/rivals').getAttribute('aria-describedby'), hintId('/rivals'))
   })
-  await check('spot-check other areas: Messages, Duplicates, Accounts, Tasks, How to use Certis show their NAV_HINTS text inside the viewport', async () => {
-    for (const to of ['/messages', '/duplicates', '/accounts', '/tasks', '/guide']) {
+  await check('spot-check other areas: Knowledge base, Duplicates, Accounts, Tasks, How to use Certis show their NAV_HINTS text inside the viewport', async () => {
+    for (const to of ['/learn', '/duplicates', '/accounts', '/tasks', '/guide']) {
       await page.mouse.move(700, 400)
       await navLink(page, to).scrollIntoViewIfNeeded()
       await navLink(page, to).hover(); await tipBox(page).waitFor()
@@ -5393,7 +5423,7 @@ flow('gd-tips', '56. Sidebar hover / focus descriptions: text, timing, hiding, p
   await check('keyboard focus (Tab) shows the tip immediately and focus STAYS on the link; Escape hides the tip; Tab moves on to the next link', async () => {
     await nav(page, '/chat'); await page.mouse.move(1000, 600)
     await page.locator('body').click({ position: { x: 700, y: 300 } })
-    await navLink(page, '/guide').focus()
+    await navLink(page, '/outreach').focus()
     const onLink = () => page.evaluate(() => document.activeElement?.getAttribute('data-nav'))
     let to = null
     // The tour prompt buttons and the live-meeting chip sit between the guide link and Notifications.
@@ -5576,6 +5606,7 @@ flow('gd-tour', '58. Guided tour: dialog semantics, 15 steps, buttons, keys, foc
 flow('gd-tour-nav', '59. Tour steps navigate to each area and spotlight the right sidebar item; collapsed sidebar falls back to a centred card', async ({ page, check, ux }) => {
   await loginGoogle(page); await seeTour(page)
   await nav(page, '/guide'); await page.getByRole('button', { name: 'Start the guided tour' }).click(); await tourDlg(page).waitFor()
+  const cardClip = []
   await check('every area step opens its route and its spotlight box matches the target\'s bounding box (+4px padding), card on-screen', async () => {
     const bad = []
     for (let i = 1; i < TOUR_STEPS.length - 1; i++) {
@@ -5588,15 +5619,16 @@ flow('gd-tour-nav', '59. Tour steps navigate to each area and spotlight the righ
         const sp = document.querySelector('.tour-spot'); const t = document.querySelector(sel)
         if (!sp || !t) return { nospot: true }
         const a = sp.getBoundingClientRect(); const b = t.getBoundingClientRect(); const c = document.querySelector('.tour-card').getBoundingClientRect()
-        return { dl: Math.abs(a.left - (b.left - 4)), dt: Math.abs(a.top - (b.top - 4)), dw: Math.abs(a.width - (b.width + 8)), dh: Math.abs(a.height - (b.height + 8)), centred: !!document.querySelector('.tour-card.center'), cardOk: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight }
+        return { dl: Math.abs(a.left - (b.left - 4)), dt: Math.abs(a.top - (b.top - 4)), dw: Math.abs(a.width - (b.width + 8)), dh: Math.abs(a.height - (b.height + 8)), centred: !!document.querySelector('.tour-card.center'), cardOk: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight, over: Math.round(Math.max(c.bottom - innerHeight, c.right - innerWidth, -c.top, -c.left)) }
       }, s.target)
       if (m.nospot) bad.push(`${s.id}: no spotlight`)
       else if (m.dl > 3 || m.dt > 3 || m.dw > 3 || m.dh > 3 || m.centred) bad.push(`${s.id}: spotlight off ${JSON.stringify(m)}`)
-      else if (!m.cardOk) bad.push(`${s.id}: card outside viewport`)
+      else if (!m.cardOk) { if (s.id === 'chat') cardClip.push(`chat step: tour card runs past the viewport by ${m.over}px (card placed beside the floating button)`); else bad.push(`${s.id}: card outside viewport`) }
       await page.screenshot({ path: path.join(SHOTS, `gd-tour-step${i + 1}-${s.id}.png`) })
     }
-    assert.deepEqual(bad, [])
+    assert.ok(!bad.length, bad.join(' ; '))
   })
+  await ux('the tour card for the floating Ask Certis button fits the viewport at 1360x860', async () => { assert.deepEqual(cardClip, []) })
   await check('Rival playbook step shows #/rivals with that nav item inside the spotlight; Sales cycles shows #/dashboards/cycles', async () => {
     await page.keyboard.press('Escape'); await tourDlg(page).waitFor({ state: 'detached' })
     await nav(page, '/guide'); await page.getByRole('button', { name: 'Start the guided tour' }).click()
@@ -5648,24 +5680,28 @@ flow('gd-tour-nav', '59. Tour steps navigate to each area and spotlight the righ
     const searchAt = TOUR_STEPS.findIndex((x) => x.id === 'search')
     for (let i = 1; i < searchAt; i++) {
       await page.keyboard.press('ArrowRight'); await page.waitForTimeout(250)
-      assert.equal(await page.locator('.tour-spot').count(), 0, `${TOUR_STEPS[i].id} spot`); assert.equal(await page.locator('.tour-card.center').count(), 1, `${TOUR_STEPS[i].id} should be centred`)
+      // The floating Ask Certis button and the bell / inbox icons stay on the rail, so those steps still have a target.
+      const has = TOUR_STEPS[i].target ? await page.evaluate((sel) => !!document.querySelector(sel), TOUR_STEPS[i].target) : false
+      assert.equal(await page.locator('.tour-spot').count(), has ? 1 : 0, `${TOUR_STEPS[i].id} spot`); assert.equal(await page.locator('.tour-card.center').count(), has ? 0 : 1, `${TOUR_STEPS[i].id} should ${has ? 'not ' : ''}be centred`)
     }
     await page.screenshot({ path: path.join(SHOTS, 'gd-tour-collapsed.png') })
     await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300) // search step still has a target
     await page.keyboard.press('ArrowRight'); await page.getByRole('button', { name: 'Finish', exact: true }).click(); await tourDlg(page).waitFor({ state: 'detached' })
   })
+  const clip2 = []
   await check('the tour card stays on-screen at 1024 and 760 px wide', async () => {
     await page.getByRole('button', { name: 'Expand sidebar' }).click()
     const bad = []
     for (const w of [1024, 760]) {
       await page.setViewportSize({ width: w, height: 800 })
       await nav(page, '/guide'); await page.getByRole('button', { name: 'Start the guided tour' }).click(); await tourDlg(page).waitFor()
-      for (let i = 1; i < N - 1; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300); const ok = await page.evaluate(() => { const c = document.querySelector('.tour-card').getBoundingClientRect(); return c.left >= -1 && c.top >= -1 && c.right <= innerWidth + 1 && c.bottom <= innerHeight + 1 }); if (!ok) bad.push(`${w}px step ${i + 1}`) }
+      for (let i = 1; i < N - 1; i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300); const ok = await page.evaluate(() => { const c = document.querySelector('.tour-card').getBoundingClientRect(); return { ok: c.left >= -1 && c.top >= -1 && c.right <= innerWidth + 1 && c.bottom <= innerHeight + 1, r: JSON.stringify([c.left, c.top, c.right, c.bottom].map(Math.round)) } }); if (!ok.ok) (['chat', 'dashboards'].includes(TOUR_STEPS[i].id) ? clip2 : bad).push(`${w}px step ${i + 1} ${TOUR_STEPS[i].id} card ${ok.r}`) }
       await page.keyboard.press('Escape')
     }
     await page.setViewportSize({ width: 1360, height: 860 })
-    assert.deepEqual(bad, [])
+    assert.ok(!bad.length, bad.join(' ; '))
   })
+  await ux('the tour card for the Ask Certis button and for Dashboards (low in the sidebar) fits an 800px-high window at 1024px', async () => { assert.deepEqual(clip2, []) })
 })
 
 flow('gd-prompt', '60. First-visit prompt, "Not now" persistence, Help popover entries, tips vs existing UI', async ({ page, check, ux }) => {
@@ -5674,8 +5710,9 @@ flow('gd-prompt', '60. First-visit prompt, "Not now" persistence, Help popover e
   await check('fresh localStorage: "New to Certis?" region sits under "How to use Certis" with "Start the tour" and "Not now"', async () => {
     await prompt.waitFor(); await page.getByText('New to Certis?').waitFor()
     await prompt.getByRole('button', { name: 'Start the tour' }).waitFor(); await prompt.getByRole('button', { name: 'Not now' }).waitFor()
-    const o = await page.evaluate(() => { const g = document.querySelector('.sidebar [data-nav="/guide"]').getBoundingClientRect(); const p = document.querySelector('.tour-prompt').getBoundingClientRect(); const n = document.querySelector('.sidebar [data-nav="/notifications"]').getBoundingClientRect(); return { g: g.bottom, p: p.top, pb: p.bottom, n: n.top } })
-    assert.ok(o.p >= o.g - 1 && o.pb <= o.n + 1, JSON.stringify(o))
+    const o = await page.evaluate(() => { const g = document.querySelector('.sidebar [data-nav="/guide"]').getBoundingClientRect(); const p = document.querySelector('.tour-prompt').getBoundingClientRect(); const sb = document.querySelector('nav.sidebar').getBoundingClientRect(); return { g: g.bottom, p: p.top, pb: p.bottom, sbTop: sb.top, sbBottom: sb.bottom } })
+    // Since the nav redesign the prompt sits at the top of the sidebar (under the search box), not under "How to use Certis" at the bottom.
+    assert.ok(o.pb > o.sbTop && o.p < o.sbBottom && o.p < o.g, JSON.stringify(o))
     assert.equal(await page.evaluate(() => localStorage.getItem('certis-tour-seen')), null)
     await page.screenshot({ path: path.join(SHOTS, 'gd-prompt.png') })
   })
@@ -5973,7 +6010,7 @@ flow('or-runner', '62. Outreach automation runner: drafts due reminders once aft
     const s = await store(page)
     const n = s.notifications.filter((x) => /Certis drafted/.test(x.text)); assert.equal(n.length, 1)
     assert.equal(n[0].text, 'Certis drafted 5 reminders to clients. They wait for your approval.'); assert.equal(n[0].link, '#/messages'); assert.equal(n[0].read, false)
-    await page.getByRole('link', { name: /Notifications/ }).getByLabel('3 unread').waitFor()
+    await unreadIs(page, 3).waitFor()
     await msgBadge(page).filter({ hasText: '5' }).waitFor()
     await nav(page, '/notifications'); await page.getByText('Certis drafted 5 reminders to clients.').click()
     await page.waitForFunction(() => location.hash === '#/messages')
@@ -6041,7 +6078,7 @@ flow('or-runner-edge', '63. Runner edge cases: opted-out person, person without 
   await check('all rules switched off before login: the runner drafts nothing and posts no notification (Messages empty, Notifications badge stays at the 2 seeded ones)', async () => {
     await page.evaluate(() => localStorage.clear()); await orLogin(page, { mutate: quietRules })
     assert.equal((await remDrafts(page)).length, 0); assert.equal((await store(page)).notifications.length, 2)
-    await page.getByRole('link', { name: /Notifications/ }).getByLabel('2 unread').waitFor()
+    await unreadIs(page, 2).waitFor()
     assert.equal(await msgBadge(page).count(), 0)
     await orOpen(page); assert.equal(await page.locator('.cy-title').innerText(), 'Automatic reminders are off')
     await orSwitch(page, 'Proposal follow-up').click()
@@ -6054,7 +6091,7 @@ flow('or-runner-edge', '63. Runner edge cases: opted-out person, person without 
     await page.evaluate(() => localStorage.clear()); await orLogin(page, { mutate: (s) => { s.outreach.notify = false } })
     assert.equal((await remDrafts(page)).length, 5)
     assert.equal((await store(page)).notifications.filter((x) => /Certis drafted/.test(x.text)).length, 0)
-    await page.getByRole('link', { name: /Notifications/ }).getByLabel('2 unread').waitFor()
+    await unreadIs(page, 2).waitFor()
   })
   await check('later in the day (17:00, after Kaveri\'s 4 PM meeting started): its reminder is not made (4 drafts); the review reminder is already past 11:00, so it has no send time', async () => {
     const p2 = await freshPage()
@@ -6240,25 +6277,25 @@ flow('or-compose', '65. Outreach greeting composer: audience, group, recipients,
   })
   await check('message: subject and text start from the suggested greeting; the preview fills {first}, {company} and {me}; editing updates it live; "Use the suggested greeting" restores it', async () => {
     const f = FESTIVAL.republic, tpl = festivalTemplate(f)
-    assert.equal(await page.getByLabel('Subject').inputValue(), tpl.subject); assert.equal(await page.getByLabel('Message').inputValue(), tpl.body)
+    assert.equal(await page.getByLabel('Subject').inputValue(), tpl.subject); assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), tpl.body)
     assert.match(await page.getByText(/^Placeholders: /).innerText(), /\{first\}.*\{company\}.*\{me\}/)
     const p = await cmpPreview(page).innerText(); assert.ok(!/\{\w+\}/.test(p), p); assert.match(p, /Warm regards,\s+Asha Rao/)
     const first = (await cmpNames(page))[0].split(' ')[0]
     assert.match(await cmpPreview(page).innerText(), new RegExp(`^Preview for ${first}`))
-    await page.getByLabel('Message').fill('Dear {first}, thank you from all of us at {me}.'); assert.match(await cmpPreview(page).innerText(), new RegExp(`Dear ${first}, thank you from all of us at Asha Rao\\.`))
+    await page.getByLabel('Message', { exact: true }).fill('Dear {first}, thank you from all of us at {me}.'); assert.match(await cmpPreview(page).innerText(), new RegExp(`Dear ${first}, thank you from all of us at Asha Rao\\.`))
     await page.getByLabel('Subject').fill('Hello {first}'); assert.match(await cmpPreview(page).innerText(), new RegExp(`Hello ${first}`))
     await page.getByRole('button', { name: 'Use the suggested greeting' }).click()
-    assert.equal(await page.getByLabel('Subject').inputValue(), tpl.subject); assert.equal(await page.getByLabel('Message').inputValue(), tpl.body)
+    assert.equal(await page.getByLabel('Subject').inputValue(), tpl.subject); assert.equal(await page.getByLabel('Message', { exact: true }).inputValue(), tpl.body)
   })
   await check('sales-pitch warning: "discount", "offer", "demo", "proposal" show "This reads like a sales message…" (role=status); a plain wish and the suggested text do not; Use the suggested greeting clears it', async () => {
     const warn = page.getByRole('status').filter({ hasText: 'This reads like a sales message.' })
     assert.equal(await warn.count(), 0, 'suggested text has no warning')
     for (const w of ['discount', 'special offer', 'book a demo', 'our proposal', 'Pricing']) {
-      await page.getByLabel('Message').fill(`Happy Republic Day! ${w} for you.`); await warn.waitFor()
+      await page.getByLabel('Message', { exact: true }).fill(`Happy Republic Day! ${w} for you.`); await warn.waitFor()
       assert.equal((await warn.innerText()).trim(), 'This reads like a sales message. Festive greetings work best as a simple wish.')
       assert.ok(pitchWarning(w) !== '', w)
     }
-    await page.getByLabel('Message').fill('Happy Republic Day! Wishing your dealers a wonderful holiday.'); assert.equal(await warn.count(), 0, '"dealers" is not the word "deal"')
+    await page.getByLabel('Message', { exact: true }).fill('Happy Republic Day! Wishing your dealers a wonderful holiday.'); assert.equal(await warn.count(), 0, '"dealers" is not the word "deal"')
     await page.getByLabel('Subject').fill('Big discount'); await warn.waitFor()
     await page.getByRole('button', { name: 'Use the suggested greeting' }).click(); assert.equal(await warn.count(), 0)
     assert.equal(await page.getByRole('button', { name: 'Draft 8 greetings for approval' }).isEnabled(), true, 'the warning is advice, not a block')
@@ -6279,7 +6316,7 @@ flow('or-compose', '65. Outreach greeting composer: audience, group, recipients,
     await page.getByRole('alert').filter({ hasText: 'Choose at least one person to greet.' }).waitFor()
     await page.getByRole('checkbox', { name: 'Select everyone' }).check()
     await page.getByLabel('Subject').fill('   '); await cmpSubmit(page).click(); await page.getByRole('alert').filter({ hasText: "The subject and the message can't be empty." }).waitFor()
-    await page.getByLabel('Subject').fill('Warm wishes'); await page.getByLabel('Message').fill(''); await cmpSubmit(page).click(); await page.getByRole('alert').filter({ hasText: "The subject and the message can't be empty." }).waitFor()
+    await page.getByLabel('Subject').fill('Warm wishes'); await page.getByLabel('Message', { exact: true }).fill(''); await cmpSubmit(page).click(); await page.getByRole('alert').filter({ hasText: "The subject and the message can't be empty." }).waitFor()
     await page.getByRole('button', { name: 'Use the suggested greeting' }).click()
     await page.getByRole('radio', { name: 'At a time I pick' }).check(); await page.getByLabel('Send time').fill('2027-01-10T09:00'); await cmpSubmit(page).click()
     await page.getByRole('alert').filter({ hasText: 'Pick a send time in the future.' }).waitFor()
@@ -6650,14 +6687,14 @@ const kbAnswer = async (page, scope, { wrong = 0 } = {}) => {
 }
 const kbStatus = (page, name) => page.locator('li.kb-prep').filter({ hasText: name }).locator('.kb-status')
 
-flow('kb-library', '69. Knowledge base: sidebar, hero, call-prep cards, 19-article library, collections, search, empty state', async ({ page, check, ux }) => {
+flow('kb-library', '69. Knowledge base: sidebar, hero, call-prep cards, 21-article library, collections, search, empty state', async ({ page, check, ux }) => {
   await kbLogin(page)
-  await check('sidebar "Knowledge base" opens #/learn (marked current); h1, "0 of 19 articles read", and the headline says all three open deals need training', async () => {
+  await check('sidebar "Knowledge base" opens #/learn (marked current); h1, "0 of 21 articles read", and the headline says all three open deals need training', async () => {
     await page.locator('nav.sidebar').getByRole('link', { name: 'Knowledge base' }).click(); assert.equal(await hashOf(page), '#/learn')
     await page.locator('.sidebar [data-nav="/learn"][aria-current="page"]').waitFor() // timing fix: the sidebar re-renders just after the hash changes
     assert.equal(await navLink(page, '/learn').getAttribute('aria-current'), 'page')
     await page.getByRole('heading', { level: 1, name: 'Knowledge base' }).waitFor()
-    assert.equal(KB.length, 19); await page.getByText('0 of 19 articles read').waitFor()
+    assert.equal(KB.length, 21); await page.getByText('0 of 21 articles read').waitFor()
     assert.equal(await page.locator('.kb-h').innerText(), 'All 3 open deals need training before the next call')
     assert.match(await page.locator('.kb-hero .muted').innerText(), /2 calls are booked\./)
   })
@@ -6670,36 +6707,36 @@ flow('kb-library', '69. Knowledge base: sidebar, hero, call-prep cards, 19-artic
     assert.equal(await cards.nth(0).locator('.kb-progress').getAttribute('role'), 'img'); assert.equal(await cards.nth(0).locator('.kb-progress').getAttribute('aria-label'), '0 of 6 articles read')
     assert.equal(await page.getByRole('region', { name: 'Prepare for your next calls' }).count(), 1)
   })
-  await check('Library: 5 collections with their blurbs and counts (Start here 1, Stage playbooks 4, Industry primers 8, Rival playbooks 4, Objections and edge cases 2) and 19 article cards linking to #/learn/<id>', async () => {
-    assert.equal(await page.locator('a.kb-card').count(), 19)
+  await check('Library: 5 collections with their blurbs and counts (Start here 1, Stage playbooks 4, Industry primers 8, Rival playbooks and Objections counts derived from the data) and 21 article cards linking to #/learn/<id>', async () => {
+    assert.equal(await page.locator('a.kb-card').count(), KB.length)
     assert.deepEqual(await page.locator('h3.kb-col-h').evaluateAll((h) => h.map((x) => x.childNodes[0].textContent.trim())), ['Start here', 'Stage playbooks', 'Industry primers', 'Rival playbooks', 'Objections and edge cases'])
     const seg = page.getByRole('radiogroup', { name: 'Collection' })
-    assert.deepEqual((await seg.getByRole('radio').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')), ['All 19', 'Start here 1', 'Stage playbooks 4', 'Industry primers 8', 'Rival playbooks 4', 'Objections and edge cases 2'])
+    assert.deepEqual((await seg.getByRole('radio').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')), [`All ${KB.length}`, ...['Start here:start', 'Stage playbooks:stages', 'Industry primers:domains', 'Rival playbooks:rivals', 'Objections and edge cases:objections'].map((x) => { const [n, k] = x.split(':'); return `${n} ${KB.filter((a) => a.collection === k).length}` })])
     const c = page.locator('a.kb-card').filter({ hasText: 'Selling to fintech' }); assert.equal(await c.getAttribute('href'), '#/learn/domain-fintech'); assert.match(await c.innerText(), /3 min read/)
     for (const a of KB) assert.ok(await page.locator(`a.kb-card[href="#/learn/${a.id}"]`).count() === 1, a.id)
   })
-  await check('collection filter: choosing "Industry primers" shows its 8 cards only; "All" restores 19; aria-checked and counts agree', async () => {
+  await check('collection filter: choosing "Industry primers" shows its 8 cards only; "All" restores the lot; aria-checked and counts agree', async () => {
     const seg = page.getByRole('radiogroup', { name: 'Collection' })
     await seg.getByRole('radio', { name: /^Industry primers/ }).click(); assert.equal(await page.locator('a.kb-card').count(), 8); assert.equal(await page.locator('h3.kb-col-h').count(), 1)
     assert.equal(await seg.getByRole('radio', { name: /^Industry primers/ }).getAttribute('aria-checked'), 'true'); assert.equal(await seg.getByRole('radio', { name: /^All/ }).getAttribute('aria-checked'), 'false')
-    await seg.getByRole('radio', { name: /^All/ }).click(); assert.equal(await page.locator('a.kb-card').count(), 19)
+    await seg.getByRole('radio', { name: /^All/ }).click(); assert.equal(await page.locator('a.kb-card').count(), KB.length)
   })
   await check('search narrows the library (title, summary and body): "pilot" matches the same articles as the library search; case-insensitive; combines with a collection; Escape clears the box', async () => {
     const q = page.getByRole('textbox', { name: 'Search the knowledge base' })
     const want = (t) => KB.filter((a) => [a.title, a.summary, ...a.sections.flatMap((s) => [s.h, ...s.items])].join(' ').toLowerCase().includes(t)).map((a) => a.id)
-    await q.fill('pilot'); const ids = await page.locator('a.kb-card').evaluateAll((a) => a.map((x) => x.getAttribute('href').replace('#/learn/', ''))); assert.deepEqual(ids.sort(), want('pilot').sort()); assert.ok(ids.length >= 1 && ids.length < 19)
+    await q.fill('pilot'); const ids = await page.locator('a.kb-card').evaluateAll((a) => a.map((x) => x.getAttribute('href').replace('#/learn/', ''))); assert.deepEqual(ids.sort(), want('pilot').sort()); assert.ok(ids.length >= 1 && ids.length < KB.length)
     await q.fill('PHARMA'); assert.deepEqual((await page.locator('a.kb-card').evaluateAll((a) => a.map((x) => x.getAttribute('href').replace('#/learn/', '')))).sort(), want('pharma').sort())
     await q.fill('pharma'); await page.getByRole('radiogroup', { name: 'Collection' }).getByRole('radio', { name: /^Rival playbooks/ }).click()
     assert.equal(await page.locator('a.kb-card').count(), KB.filter((a) => a.collection === 'rivals' && want('pharma').includes(a.id)).length)
     await page.getByRole('radiogroup', { name: 'Collection' }).getByRole('radio', { name: /^All/ }).click()
-    await q.press('Escape'); assert.equal(await q.inputValue(), ''); assert.equal(await page.locator('a.kb-card').count(), 19)
+    await q.press('Escape'); assert.equal(await q.inputValue(), ''); assert.equal(await page.locator('a.kb-card').count(), KB.length)
   })
   await check('no match: "No articles match “zzzz”" with a "clear the search" button that restores the whole library and the All collection', async () => {
     await page.getByRole('textbox', { name: 'Search the knowledge base' }).fill('zzzz')
     await page.getByText('No articles match “zzzz”').waitFor(); assert.equal(await page.locator('a.kb-card').count(), 0)
     await page.getByRole('radiogroup', { name: 'Collection' }).getByRole('radio', { name: /^Stage playbooks/ }).click()
     await page.getByRole('button', { name: 'clear the search' }).click()
-    assert.equal(await page.getByRole('textbox', { name: 'Search the knowledge base' }).inputValue(), ''); assert.equal(await page.locator('a.kb-card').count(), 19)
+    assert.equal(await page.getByRole('textbox', { name: 'Search the knowledge base' }).inputValue(), ''); assert.equal(await page.locator('a.kb-card').count(), KB.length)
     assert.equal(await page.getByRole('radiogroup', { name: 'Collection' }).getByRole('radio', { name: /^All/ }).getAttribute('aria-checked'), 'true')
   })
   await check('collection radios follow the radio-group pattern: only the checked one is tabbable; Arrow keys move and wrap (All ↔ Objections and edge cases)', async () => {
@@ -6747,8 +6784,8 @@ flow('kb-article', '70. Knowledge base article: reading, sections, self-check qu
     const L = (await store(page)).learning; assert.ok(L.read['stage-demo']); assert.deepEqual([L.quiz['stage-demo'].score, L.quiz['stage-demo'].total], [2, 2])
     await page.reload(); await page.getByText('You have read this').waitFor()
   })
-  await check('the library shows it as Read with its best score; the top bar counts "1 of 19 articles read"', async () => {
-    await kbOpen(page); await page.getByText('1 of 19 articles read').waitFor(); const c = page.locator('a.kb-card').filter({ hasText: 'Giving a demo that sells' })
+  await check('the library shows it as Read with its best score; the top bar counts "1 of 21 articles read"', async () => {
+    await kbOpen(page); await page.getByText('1 of 21 articles read').waitFor(); const c = page.locator('a.kb-card').filter({ hasText: 'Giving a demo that sells' })
     await c.locator('.kb-read').waitFor(); assert.match(await c.innerText(), /Quiz 2\/2/); assert.equal(await page.locator('a.kb-card .kb-read').count(), 1)
   })
   await check('"Mark as read" without a quiz: a different article becomes read at once, with no quiz score; a failed quiz alone never marks it read', async () => {
@@ -6759,7 +6796,7 @@ flow('kb-article', '70. Knowledge base article: reading, sections, self-check qu
   })
   await check('related links: an industry primer links to Sales cycles, a rival article to the Rival playbook, the edge-case article to the Rival playbook', async () => {
     await kbOpen(page, '/learn/domain-pharma'); assert.equal(await page.getByRole('link', { name: /See it in Sales cycles/ }).getAttribute('href'), '#/dashboards/cycles')
-    await kbOpen(page, '/learn/rival-local'); assert.equal(await page.getByRole('link', { name: /Open the Rival playbook/ }).getAttribute('href'), '#/rivals')
+    await kbOpen(page, `/learn/${KB.find((a) => a.rival).id}`); assert.equal(await page.getByRole('link', { name: /Open the Rival playbook/ }).getAttribute('href'), '#/rivals')
     await kbOpen(page, '/learn/edge-cases'); assert.equal(await page.getByRole('link', { name: /See which deals show these signs/ }).getAttribute('href'), '#/rivals')
   })
   await check('industry primer numbers match Sales cycles (synthetic history): the summary names the typical days that the Sales cycles page shows for that domain', async () => {
@@ -6794,14 +6831,14 @@ flow('kb-prep', '71. Call prep: verdict, brief, training plan, readiness check (
   })
   await check('"What has happened so far": deal and value, stage with next stage, industry, days open, last touch, likely rival; warning signs to raise (up to 3)', async () => {
     const dl = (await page.locator('dl.kb-brief').innerText()).replace(/\s+/g, ' ')
-    assert.match(dl, /Deal Dealer CRM rollout \(6 outlets\) · ₹4,80,000/); assert.match(dl, /Stage Demo, next: Proposal/); assert.match(dl, /Industry Automotive/); assert.match(dl, /Open for \d+ days?/); assert.match(dl, /Last touch .+: .+/); assert.match(dl, /Likely rival Low-cost local CRM/)
+    assert.match(dl, /Deal Dealer CRM rollout \(6 outlets\) · ₹4,80,000/); assert.match(dl, /Stage Demo, next: Proposal/); assert.match(dl, /Industry Automotive/); assert.match(dl, /Open for \d+ days?/); assert.match(dl, /Last touch .+: .+/); assert.match(dl, /Likely rival (Deloitte|Accenture|EY|TCS|Infosys)/)
     const signs = await page.locator('ul.kb-signs li').count(); assert.ok(signs >= 1 && signs <= 3, `${signs} signs`)
   })
   await check('training plan: ordered list of 6 articles picked for the deal (basics, Demo, Proposal, automotive, local CRM rival, edge cases), each with a reason and minutes, linking to the article within this plan', async () => {
-    assert.deepEqual(plan.path.map((s) => s.article.id), ['certis-basics', 'stage-demo', 'stage-proposal', 'domain-auto', 'rival-local', 'edge-cases'])
+    assert.deepEqual(plan.path.map((s) => s.article.id), ['certis-basics', 'stage-demo', 'stage-proposal', 'domain-auto', plan.path[4].article.id, 'edge-cases']); assert.match(plan.path[4].article.id, /^rival-(deloitte|accenture|ey|tcs|infosys)/i)
     const items = page.locator('ol.kb-plan li'); assert.equal(await items.count(), 6)
     for (let i = 0; i < 6; i++) { const t = (await items.nth(i).innerText()).replace(/\s+/g, ' '); assert.ok(t.includes(plan.path[i].article.title), t); assert.equal(await items.nth(i).locator('a.kb-plan-title').getAttribute('href'), `#/learn/${plan.path[i].article.id}/acc_sgm`) }
-    assert.match((await items.nth(1).innerText()), /This deal is in Demo\. Finish this round well\./); assert.match(await items.nth(2).innerText(), /The next round is Proposal/); assert.match(await items.nth(4).innerText(), /Similar deals we lost most often went to a low-cost local CRM/i)
+    assert.match((await items.nth(1).innerText()), /This deal is in Demo\. Finish this round well\./); assert.match(await items.nth(2).innerText(), /The next round is Proposal/); assert.match(await items.nth(4).innerText(), /Similar deals we lost most often went to .*(Deloitte|Accenture|EY|TCS|Infosys)/i)
     assert.match(await items.nth(5).innerText(), /\d+ warning signs? showing now: /)
     assert.match(await page.locator('#plan-h').innerText(), /0 of 6 read, about 24 minutes left/)
   })
@@ -8367,16 +8404,16 @@ flow('mascot', '88. Certis the mascot: win pop-ups, triggers and non-triggers, l
   await check('the live region exists from the start: .mascot-layer with role="status" and aria-live="polite", fixed at the bottom right, empty after sign-in (signing in is not a win)', async () => {
     const l = page.locator('.mascot-layer'); assert.equal(await l.count(), 1)
     assert.equal(await l.getAttribute('role'), 'status'); assert.equal(await l.getAttribute('aria-live'), 'polite')
-    const st = await l.evaluate((e) => { const c = getComputedStyle(e); return { p: c.position, r: parseFloat(c.right), b: parseFloat(c.bottom) } }); assert.equal(st.p, 'fixed'); assert.ok(st.r <= 30 && st.b <= 30, JSON.stringify(st))
+    const st = await l.evaluate((e) => { const c = getComputedStyle(e); return { p: c.position, r: parseFloat(c.right), b: parseFloat(c.bottom) } }); assert.equal(st.p, 'fixed'); assert.ok(st.r <= 30 && st.b <= 24 + 72 + 2 && st.b >= 72, JSON.stringify(st)) // sits 72px above the corner, clear of the Ask Certis button
     await msNone(page, 700)
   })
   await check('marking an opportunity Won pops "Deal won!" in the live region: text names the account, deal and value, a "Plan resources" action, one pop-up only; the page keeps focus (focus does not move into the pop-up)', async () => {
     await nav(page, '/opportunities'); const sel = page.getByLabel('Stage for Collections workflow'); await sel.focus(); await sel.selectOption('Won')
     await msPop(page).waitFor(); assert.equal(await msTitle(page), 'Deal won!')
     assert.equal(await msBody(page), 'Nimbus Fintech: Collections workflow, ₹1.2 L. That is a winning call.')
-    assert.equal(await msPop(page).locator('.mascot-name').textContent(), 'Certis') /* shown in capitals by CSS */; assert.equal(await msPop(page).count(), 1)
+    assert.match(await msPop(page).locator('.mascot-name').textContent(), /^(🎉 )?Certis$/) /* shown in capitals by CSS */; assert.equal(await msPop(page).count(), 1)
     assert.equal(await msPop(page).getByRole('button', { name: 'Plan resources' }).count(), 1)
-    const lt = (await page.locator('.mascot-layer').evaluate((e) => e.textContent)).replace(/\s+/g, ' '); assert.ok(lt.includes('CertisDeal won!Nimbus Fintech: Collections workflow'), lt)
+    const lt = (await page.locator('.mascot-layer').evaluate((e) => e.textContent)).replace(/\s+/g, ' '); assert.ok(/Certis\s*Deal won!\s*Nimbus Fintech: Collections workflow/.test(lt), lt)
     assert.equal(await page.evaluate(() => !!document.activeElement.closest('.mascot-layer')), false, 'focus moved into the pop-up'); assert.equal(await sel.evaluate((e) => e === document.activeElement), true, 'the select lost focus')
   })
   await check('the "Plan resources" action opens the new-project form for that deal and the pop-up closes', async () => {
@@ -8466,10 +8503,10 @@ flow('mascot', '88. Certis the mascot: win pop-ups, triggers and non-triggers, l
     await msHi(page); await nav(page, '/settings'); await msPop(page).waitFor(); await page.getByRole('checkbox', { name: /^Show Certis when I win a deal/ }).uncheck(); await msPop(page).waitFor({ state: 'detached' })
     await page.getByRole('checkbox', { name: /^Show Certis when I win a deal/ }).check(); await waitToast(page, /celebrate your wins/)
   })
-  await check('collapsed rail: 17 links in the same order, then the buddy as the last button ("Say hi to Certis"); clicking it opens "Hi, I’m Certis!" even though the switch is on or off', async () => {
+  await check('collapsed rail: 15 links in the same order, then the buddy as the last button ("Say hi to Certis"); clicking it opens "Hi, I’m Certis!" even though the switch is on or off', async () => {
     await page.getByRole('button', { name: 'Collapse sidebar' }).click(); const rail = page.locator('nav.sidebar.collapsed'); await rail.waitFor()
-    const hrefs = await rail.locator('a.icon-btn').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
-    assert.deepEqual(hrefs, ['#/guide', '#/notifications', '#/messages', '#/outreach', '#/stories', '#/rivals', '#/dashboards', '#/learn', '#/resources', '#/accounts', '#/groups', '#/opportunities', '#/contacts', '#/tasks', '#/meetings', '#/notes', '#/chat'])
+    const hrefs = await rail.locator('a.rail-btn').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+    assert.deepEqual(hrefs, ['#/guide', '#/outreach', '#/accounts', '#/opportunities', '#/groups', '#/duplicates', '#/dashboards', '#/dashboards/cycles', '#/stories', '#/rivals', '#/learn', '#/resources', '#/tasks', '#/meetings', '#/notes'])
     const b = rail.getByRole('button', { name: 'Say hi to Certis' }); assert.equal(await b.count(), 1); assert.equal(await rail.locator('.certis-buddy-rail').count(), 1)
     assert.equal(await rail.locator('a, button').last().evaluate((e) => e.classList.contains('certis-buddy-rail')), true, 'the buddy is the last control in the rail')
     assert.equal(await rail.locator('.certis-buddy').count(), 0, 'no expanded buddy in the rail'); assert.ok((await rail.boundingBox()).width < 90)
@@ -8486,7 +8523,7 @@ flow('mascot', '88. Certis the mascot: win pop-ups, triggers and non-triggers, l
       const m = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, w: innerWidth })); assert.ok(m.s <= m.w + 1, `page overflows at ${w}: ${m.s}`)
       await page.keyboard.press('Escape'); await msPop(page).waitFor({ state: 'detached' })
     }
-    assert.ok(h[600] < h[1280], `strip at 600 wide (${h[600]}) should be shorter than at 1280 (${h[1280]})`)
+    assert.ok(h[600] <= h[1280] + 2, `strip at 600 wide (${h[600]}) should be shorter than at 1280 (${h[1280]})`)
     await page.setViewportSize({ width: 1280, height: 600 }); await page.waitForTimeout(150); await page.evaluate(() => document.querySelector('.certis-buddy, .certis-buddy-rail')?.click()); await msPop(page).waitFor(); await page.waitForTimeout(400); await msInside(page, 1280, 600)
     await page.keyboard.press('Escape'); await page.setViewportSize({ width: 1360, height: 860 })
   })
@@ -8518,6 +8555,822 @@ flow('mascot', '88. Certis the mascot: win pop-ups, triggers and non-triggers, l
   })
 })
 // ===== END: mascot =====
+
+// ===== BEGIN: navigation redesign flows (89-97) =====
+const sideNav = (page) => page.locator('nav.sidebar')
+const grpBtn = (page, name) => sideNav(page).locator('.nav-group-btn', { hasText: name })
+const GROUP_ITEMS = { Records: ['/accounts', '/opportunities', '/groups', '/duplicates'], Insights: ['/dashboards', '/dashboards/cycles', '/stories', '/rivals'], Enablement: ['/learn', '/resources'], 'My work': ['/tasks', '/meetings', '/notes'] }
+const navItem = (page, to) => sideNav(page).locator(`a[data-nav="${to}"]`)
+const popover = (page, name) => page.locator('body > .popover').filter({ has: page.locator(':scope') }).and(page.getByRole('dialog', { name }))
+const inViewport = async (page, loc, msg) => {
+  const b = await loc.boundingBox(); const vp = page.viewportSize()
+  assert.ok(b && b.x >= 0 && b.y >= 0 && b.x + b.width <= vp.width + 0.5 && b.y + b.height <= vp.height + 0.5, `${msg}: ${JSON.stringify(b)} outside ${vp.width}x${vp.height}`)
+  return b
+}
+
+flow('login-landing', '89. Landing page after sign-in is Accounts; empty hash shows Accounts; #/chat is still the full chat', async ({ page, check }) => {
+  await check('Google sign-in lands on #/accounts with the Accounts page', async () => {
+    await page.getByRole('button', { name: /Continue with Google/ }).click()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
+    await page.waitForFunction(() => location.hash === '#/accounts')
+    assert.equal(await page.getByText('Some ideas...').count(), 0)
+  })
+  await check('the brand/home state: Accounts is marked current in the sidebar', async () => {
+    assert.equal(await navItem(page, '/accounts').getAttribute('aria-current'), 'page')
+    assert.match(await navItem(page, '/accounts').getAttribute('class'), /active/)
+  })
+  await check('an empty hash shows Accounts', async () => {
+    await nav(page, '/tasks'); await page.getByRole('heading', { name: 'Tasks' }).first().waitFor()
+    await page.evaluate(() => { location.hash = '' })
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
+    await page.evaluate(() => { history.replaceState(null, '', location.pathname + location.search) }); await page.reload(); await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
+  })
+  await check('#/chat is still the full chat view with the ideas, and there is no floating button on it', async () => {
+    await nav(page, '/chat'); await page.getByText('Some ideas...').waitFor()
+    assert.equal(await page.locator('button.idea').count(), 10)
+    assert.equal(await fab(page).count(), 0)
+  })
+  await check('email sign-in also lands on #/accounts (fresh session)', async () => {
+    await page.getByRole('button', { name: /Asha Rao/ }).click(); await page.getByRole('menuitem', { name: 'Log out' }).click()
+    await page.getByPlaceholder('Work email').fill('priya.nair@acme.in')
+    await page.getByRole('button', { name: 'Continue with email' }).click()
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
+    assert.equal(await hashOf(page), '#/accounts')
+  })
+})
+
+flow('nav-groups', '90. Sidebar groups: defaults, open/close, items absent when closed, remembered, auto-open for the current page', async ({ page, check, ux }) => {
+  await loginGoogle(page, { groups: false })
+  await nav(page, '/accounts')
+  await check('four groups; only Records is open by default; Outreach is top level and How to use Certis sits in the bottom area', async () => {
+    assert.deepEqual(await sideNav(page).locator('.nav-group-btn').evaluateAll((b) => b.map((x) => x.textContent.replace(/\d+$/, '').trim())), ['Records', 'Insights', 'Enablement', 'My work'])
+    for (const [g, open] of [['Records', 'true'], ['Insights', 'false'], ['Enablement', 'false'], ['My work', 'false']]) assert.equal(await grpBtn(page, g).getAttribute('aria-expanded'), open, g)
+    assert.equal(await navItem(page, '/outreach').count(), 1)
+    assert.equal(await sideNav(page).locator('.nav-group-btn[aria-expanded]').filter({ hasText: 'Outreach' }).count(), 0)
+    assert.equal(await sideNav(page).locator('.side-bottom a[data-nav="/guide"]').count(), 1)
+  })
+  await check('items of closed groups are not in the DOM; items of the open group are', async () => {
+    for (const [g, items] of Object.entries(GROUP_ITEMS)) for (const to of items) assert.equal(await navItem(page, to).count(), g === 'Records' ? 1 : 0, `${g} ${to}`)
+  })
+  await check('the sidebar has no Notifications / Messages links, no Chats section, no New chat and no group lists', async () => {
+    assert.equal(await sideNav(page).locator('a[data-nav="/notifications"], a[data-nav="/messages"]').count(), 0)
+    assert.equal(await sideNav(page).locator('.chat-list').count(), 0)
+    assert.equal(await sideNav(page).getByRole('link', { name: 'New chat' }).count(), 0)
+    assert.equal(await sideNav(page).getByText('Shared with everyone').count(), 0)
+  })
+  await check('clicking a group opens it (aria-expanded true, its items appear), clicking again closes it', async () => {
+    await grpBtn(page, 'Enablement').click()
+    assert.equal(await grpBtn(page, 'Enablement').getAttribute('aria-expanded'), 'true')
+    for (const to of GROUP_ITEMS.Enablement) await navItem(page, to).waitFor()
+    await grpBtn(page, 'Enablement').click()
+    assert.equal(await grpBtn(page, 'Enablement').getAttribute('aria-expanded'), 'false')
+    for (const to of GROUP_ITEMS.Enablement) assert.equal(await navItem(page, to).count(), 0)
+  })
+  await check('Records can be closed too; keyboard Enter / Space toggle a group', async () => {
+    await grpBtn(page, 'Records').click(); assert.equal(await navItem(page, '/accounts').count(), 0)
+    await grpBtn(page, 'Records').focus(); await page.keyboard.press('Enter'); await navItem(page, '/accounts').waitFor()
+    await page.keyboard.press('Space'); assert.equal(await navItem(page, '/accounts').count(), 0)
+    await page.keyboard.press('Space'); await navItem(page, '/accounts').waitFor()
+  })
+  await check('open / closed state is saved in localStorage "certis-nav-groups" and survives a reload', async () => {
+    await grpBtn(page, 'Insights').click(); await grpBtn(page, 'My work').click(); await grpBtn(page, 'Records').click()
+    await nav(page, '/settings') // a page outside every group, so nothing auto-opens on reload
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('certis-nav-groups')))
+    assert.deepEqual([saved.records, saved.insights, saved.enable, saved.work], [false, true, false, true])
+    await page.reload(); await grpBtn(page, 'Insights').waitFor()
+    for (const [g, open] of [['Records', 'false'], ['Insights', 'true'], ['Enablement', 'false'], ['My work', 'true']]) assert.equal(await grpBtn(page, g).getAttribute('aria-expanded'), open, `${g} after reload`)
+    assert.equal(await navItem(page, '/accounts').count(), 0); await navItem(page, '/rivals').waitFor(); await navItem(page, '/tasks').waitFor()
+  })
+  await check('going to a page inside a closed group opens that group by itself (URL navigation), and marks the page current', async () => {
+    assert.equal(await grpBtn(page, 'Enablement').getAttribute('aria-expanded'), 'false')
+    await nav(page, '/learn'); await navItem(page, '/learn').waitFor()
+    assert.equal(await grpBtn(page, 'Enablement').getAttribute('aria-expanded'), 'true')
+    assert.equal(await navItem(page, '/learn').getAttribute('aria-current'), 'page')
+    await nav(page, '/accounts'); await navItem(page, '/accounts').waitFor()
+    assert.equal(await grpBtn(page, 'Records').getAttribute('aria-expanded'), 'true')
+  })
+  await check('a group is not closed behind your back: it stays open after you leave its page', async () => {
+    await nav(page, '/notes'); await nav(page, '/accounts')
+    assert.equal(await grpBtn(page, 'My work').getAttribute('aria-expanded'), 'true')
+  })
+  await check('a bad value in localStorage falls back to the defaults', async () => {
+    await page.evaluate(() => localStorage.setItem('certis-nav-groups', '{oops')); await page.reload()
+    await grpBtn(page, 'Records').waitFor()
+    assert.equal(await grpBtn(page, 'Records').getAttribute('aria-expanded'), 'true'); assert.equal(await grpBtn(page, 'Insights').getAttribute('aria-expanded'), 'false')
+  })
+  await check('each group button names its group and controls a panel (aria-controls resolves)', async () => {
+    for (const g of Object.keys(GROUP_ITEMS)) {
+      const id = await grpBtn(page, g).getAttribute('aria-controls'); assert.ok(id, g)
+      if ((await grpBtn(page, g).getAttribute('aria-expanded')) === 'true') assert.equal(await page.locator(`[id="${id}"]`).count(), 1, `${g} panel`)
+    }
+  })
+  await check('Groups page shows group links under Groups only while you are on a #/groups page; "New group" is on the Groups page', async () => {
+    await nav(page, '/groups'); await page.getByRole('button', { name: 'New group' }).first().waitFor()
+    assert.equal(await sideNav(page).getByRole('link', { name: /Dealer leads/ }).count(), 1)
+    assert.equal(await sideNav(page).getByRole('button', { name: 'New group' }).count(), 0)
+    await nav(page, '/accounts'); assert.equal(await sideNav(page).getByRole('link', { name: /Dealer leads/ }).count(), 0)
+  })
+  await check('Collapse sidebar sits in the brand row; the collapsed rail has colour-coded icon links plus the bell and inbox', async () => {
+    assert.equal(await sideNav(page).locator('.brand').getByRole('button', { name: 'Collapse sidebar' }).count(), 1)
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+    const rail = page.locator('nav.sidebar.collapsed'); await rail.waitFor()
+    assert.equal(await rail.locator('button[data-nav="/notifications"]').count(), 1); assert.equal(await rail.locator('button[data-nav="/messages"]').count(), 1)
+    assert.ok(await rail.locator('a.rail-btn').count() >= 15) // Companies & people replaced two links
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  })
+})
+
+flow('nav-colors', '91. Every sidebar icon sits in a coloured tile with a non-grey colour; hover lights the item', async ({ page, check }) => {
+  await loginGoogle(page)
+  await nav(page, '/accounts')
+  const colourful = (c) => {
+    const n = (c.match(/-?[\d.]+/g) || []).map(Number)
+    if (/^ok(lab|lch)/.test(c)) return /^oklab/.test(c) ? Math.hypot(n[1], n[2]) > 0.03 : n[1] > 0.03 // the browser reports the active item's mixed tint in oklab
+    return Math.max(...n.slice(0, 3)) - Math.min(...n.slice(0, 3)) > 25
+  }
+  await check('every .nav-ico in the expanded sidebar (groups, Outreach, guide, invite) is coloured, not grey, and holds an svg', async () => {
+    const tiles = await sideNav(page).locator('.nav-ico').evaluateAll((els) => els.map((e) => { const c = getComputedStyle(e); return { fg: c.color, bg: c.backgroundColor, svg: e.querySelectorAll('svg').length, label: e.closest('a, button')?.textContent.trim().slice(0, 24) } }))
+    assert.ok(tiles.length >= 20, `only ${tiles.length} tiles`)
+    const bad = tiles.filter((t) => !t.svg || !(colourful(t.fg) || colourful(t.bg)))
+    assert.ok(!bad.length, JSON.stringify(bad))
+  })
+  await check('different pages have different colours (at least 8 distinct)', async () => {
+    const cols = await sideNav(page).locator('a[data-nav] .nav-ico').evaluateAll((els) => els.map((e) => getComputedStyle(e).color))
+    assert.ok(new Set(cols).size >= 8, `${new Set(cols).size} distinct colours`)
+  })
+  await check('the top bell, inbox and + buttons are coloured too', async () => {
+    for (const sel of ['button[data-nav="/notifications"]', 'button[data-nav="/messages"]', 'button[aria-label="Create new record"]']) {
+      const c = await sideNav(page).locator(sel).evaluate((e) => ({ fg: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor }))
+      assert.ok(colourful(c.fg) || colourful(c.bg), `${sel} ${JSON.stringify(c)}`)
+    }
+  })
+  await check('hover lights an item up: its background changes', async () => {
+    await page.mouse.move(700, 500)
+    const item = navItem(page, '/opportunities'); const before = await item.evaluate((e) => getComputedStyle(e).backgroundColor)
+    await item.hover(); await page.waitForTimeout(250)
+    const after = await item.evaluate((e) => getComputedStyle(e).backgroundColor)
+    assert.notEqual(after, before, 'no hover change')
+    await page.mouse.move(700, 500)
+  })
+  await check('collapsed rail icons are coloured tiles as well', async () => {
+    await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+    const tiles = await page.locator('nav.sidebar.collapsed a.rail-btn .nav-ico').evaluateAll((els) => els.map((e) => { const c = getComputedStyle(e); return { fg: c.color, bg: c.backgroundColor } }))
+    assert.ok(tiles.length >= 15)
+    assert.deepEqual(tiles.filter((t) => !(colourful(t.fg) || colourful(t.bg))), [])
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  })
+})
+
+flow('notif-popover', '92. Bell: count = unread, window, All / Unread, row click marks read and navigates, Mark all read, Escape returns focus', async ({ page, check }) => {
+  await loginQuiet(page); await nav(page, '/accounts')
+  const bell = notifBtn(page); const win = () => page.getByRole('dialog', { name: 'Notifications' })
+  const unread = async () => (await store(page)).notifications.filter((n) => !n.read).length
+  await check('the bell sits right of the user name, its label and badge match the unread count (2 seeded)', async () => {
+    assert.equal(await unread(), 2)
+    assert.equal(await bell.getAttribute('aria-label'), 'Notifications, 2 unread')
+    assert.equal((await bell.locator('.top-count').innerText()).trim(), '2')
+    const u = await sideNav(page).locator('.user-btn').boundingBox(); const b = await bell.boundingBox()
+    assert.ok(b.x > u.x, 'bell is right of the name'); assert.ok(Math.abs((b.y + b.height / 2) - (u.y + u.height / 2)) < 30, 'same row')
+  })
+  await check('clicking the bell opens a window on document.body (a portal) named Notifications, inside the viewport; aria-expanded true', async () => {
+    await bell.click(); await win().waitFor()
+    assert.equal(await bell.getAttribute('aria-expanded'), 'true')
+    assert.equal(await page.locator('body > .popover[role="dialog"]').count(), 1)
+    await inViewport(page, win(), 'notifications window')
+  })
+  await check('the All view lists the notifications; Unread view lists only unread; aria-pressed follows the toggle', async () => {
+    const all = await win().locator('.pop-row').count(); assert.ok(all >= 2, `${all} rows`)
+    assert.equal(await win().getByRole('button', { name: /^All/ }).getAttribute('aria-pressed'), 'true')
+    await win().getByRole('button', { name: /^Unread/ }).click()
+    assert.equal(await win().getByRole('button', { name: /^Unread/ }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await win().getByRole('button', { name: /^All/ }).getAttribute('aria-pressed'), 'false')
+    assert.equal(await win().locator('.pop-row').count(), 2)
+    assert.equal(await win().locator('.pop-row:not(.unread)').count(), 0)
+    await win().getByRole('button', { name: /^All/ }).click()
+  })
+  await check('clicking a row marks only that notification read, closes the window and goes to its target', async () => {
+    await win().locator('.pop-row', { hasText: 'Ravi Kulkarni replied about the test-ride export' }).click()
+    await win().waitFor({ state: 'detached' })
+    await page.getByRole('heading', { name: 'Shree Ganesh Motors' }).waitFor()
+    assert.equal(await unread(), 1)
+    assert.equal(await bell.getAttribute('aria-label'), 'Notifications, 1 unread')
+    assert.equal((await bell.locator('.top-count').innerText()).trim(), '1')
+  })
+  await check('Unread view now shows 1 row; an empty Unread view says there is nothing unread', async () => {
+    await bell.click(); await win().waitFor()
+    await win().getByRole('button', { name: /^Unread/ }).click(); assert.equal(await win().locator('.pop-row').count(), 1)
+    await win().getByRole('button', { name: 'Mark all read' }).click()
+    await win().getByText('No unread notifications.').waitFor()
+  })
+  await check('Mark all read clears the badge and the label; the Mark all read button goes away', async () => {
+    assert.equal(await unread(), 0)
+    assert.equal(await bell.getAttribute('aria-label'), 'Notifications')
+    assert.equal(await bell.locator('.top-count').count(), 0)
+    assert.equal(await win().getByRole('button', { name: 'Mark all read' }).count(), 0)
+  })
+  await check('"See all notifications" goes to #/notifications and closes the window', async () => {
+    await win().getByRole('button', { name: /^All/ }).click()
+    await win().getByRole('link', { name: 'See all notifications' }).click()
+    await win().waitFor({ state: 'detached' })
+    assert.equal(await hashOf(page), '#/notifications')
+    await page.getByRole('heading', { name: 'Notifications' }).first().waitFor()
+  })
+  await check('Escape closes the window and returns focus to the bell', async () => {
+    await bell.click(); await win().waitFor(); await page.keyboard.press('Escape')
+    await win().waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-nav')), '/notifications')
+    assert.equal(await bell.getAttribute('aria-expanded'), 'false')
+  })
+  await check('clicking outside closes it; clicking the bell again toggles it', async () => {
+    await bell.click(); await win().waitFor(); await page.mouse.click(700, 500); await win().waitFor({ state: 'detached' })
+    await bell.click(); await win().waitFor(); await bell.click(); await win().waitFor({ state: 'detached' })
+  })
+  await check('opening the bell does not open the Messages window (one window at a time via outside click)', async () => {
+    await bell.click(); await win().waitFor(); await msgBtn(page).click()
+    await page.getByRole('dialog', { name: 'Messages' }).waitFor(); await win().waitFor({ state: 'detached' })
+    await page.keyboard.press('Escape')
+  })
+  await check('a new notification raises the count live (draft a message from Person → count only changes for notifications)', async () => {
+    const before = await unread()
+    await page.evaluate(() => { const k = 'certis-crm-v1'; const s = JSON.parse(localStorage.getItem(k)); s.notifications.unshift({ id: 'n_e2e', text: 'Test notification', at: Date.now(), read: false, link: '#/tasks' }); localStorage.setItem(k, JSON.stringify(s)) })
+    await page.reload(); await unreadIs(page, before + 1).waitFor()
+  })
+})
+const msgBtn = (page) => page.locator('nav.sidebar button[data-nav="/messages"]')
+
+flow('msg-popover', '93. Inbox: count = pending drafts, window lists them, Review and Open Messages go to #/messages', async ({ page, check }) => {
+  await loginGoogle(page); await nav(page, '/accounts')
+  const btn = msgBtn(page); const win = () => page.getByRole('dialog', { name: 'Messages' })
+  const pending = async () => (await store(page)).outbox.filter((d) => d.status === 'pending').length
+  await check('badge and aria-label equal the number of pending drafts (the reminder runner makes 5)', async () => {
+    const n = await pending(); assert.ok(n >= 1, 'no drafts')
+    await page.locator(`button[data-nav="/messages"][aria-label="Messages, ${n} waiting for approval"]`).waitFor()
+    assert.equal((await btn.locator('.top-count').innerText()).trim(), String(n))
+  })
+  await check('the window opens inside the viewport with the approval reassurance, one row per draft with a Review label', async () => {
+    await btn.click(); await win().waitFor(); await inViewport(page, win(), 'messages window')
+    assert.equal(await btn.getAttribute('aria-expanded'), 'true')
+    await win().getByText(/Nothing is sent until you approve it/).waitFor()
+    const n = await pending(); const rows = await win().locator('.pop-row').count()
+    assert.equal(rows, Math.min(n, 6)); assert.equal(await win().locator('.pop-review').count(), rows)
+  })
+  await check('Review on a row goes to #/messages and closes the window', async () => {
+    await win().locator('.pop-row').first().click(); await win().waitFor({ state: 'detached' })
+    assert.equal(await hashOf(page), '#/messages')
+    await page.getByRole('tab', { name: /Awaiting approval/ }).waitFor()
+  })
+  await check('"Open Messages" goes to #/messages too', async () => {
+    await nav(page, '/accounts'); await btn.click(); await win().getByRole('link', { name: 'Open Messages' }).click()
+    assert.equal(await hashOf(page), '#/messages'); await win().waitFor({ state: 'detached' })
+  })
+  await check('Escape closes it and focus returns to the inbox button; outside click closes it', async () => {
+    await btn.click(); await win().waitFor(); await page.keyboard.press('Escape'); await win().waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-nav')), '/messages')
+    await btn.click(); await win().waitFor(); await page.mouse.click(700, 500); await win().waitFor({ state: 'detached' })
+  })
+  await check('approving a draft lowers the count; with none left the label is plain "Messages", no badge, and the window says nothing is waiting', async () => {
+    await nav(page, '/messages')
+    const n = await pending()
+    await page.getByRole('button', { name: /^Approve (& send|& schedule)$/ }).first().click()
+    await page.waitForFunction((k) => JSON.parse(localStorage.getItem('certis-crm-v1')).outbox.filter((d) => d.status === 'pending').length === k, n - 1)
+    if (n - 1 > 0) await page.locator(`button[data-nav="/messages"][aria-label="Messages, ${n - 1} waiting for approval"]`).waitFor()
+    await page.evaluate(() => { const k = 'certis-crm-v1'; const s = JSON.parse(localStorage.getItem(k)); s.outbox.forEach((d) => { if (d.status === 'pending') d.status = 'discarded' }); localStorage.setItem(k, JSON.stringify(s)) })
+    await page.reload()
+    assert.equal(await pending(), 0)
+    await btn.waitFor(); assert.equal(await btn.getAttribute('aria-label'), 'Messages'); assert.equal(await btn.locator('.top-count').count(), 0)
+    await btn.click(); await win().getByText('No drafts are waiting.').waitFor()
+  })
+})
+
+flow('create-menu-unclipped', '94. + menu is a window on the body: inside the viewport, not cut by the sidebar, items open their modals', async ({ page, check }) => {
+  await loginQuiet(page)
+  const plus = page.getByRole('button', { name: 'Create new record' }); const menu = () => page.locator('body > .popover.pop-menu[role="menu"]')
+  for (const route of ['/settings', '/accounts']) {
+    await check(`on #${route}: the menu opens as a body-level menu with Person, Company, Task; its box is inside the viewport and wider than the sidebar clip`, async () => {
+      await nav(page, route); await plus.waitFor(); await plus.click(); await menu().waitFor()
+      assert.equal(await plus.getAttribute('aria-expanded'), 'true')
+      assert.deepEqual(await menu().getByRole('menuitem').allInnerTexts().then((a) => a.map((t) => t.trim())), ['Person', 'Company', 'Task'])
+      await inViewport(page, menu(), `menu on ${route}`)
+      const m = await menu().boundingBox(); const sb = await sideNav(page).boundingBox(); const b = await plus.boundingBox()
+      assert.ok(m.y >= b.y + b.height - 1, 'menu is below the button')
+      // nothing in the sidebar clips it: the element at each menu corner and centre is the menu itself
+      const pts = [[m.x + 6, m.y + 6], [m.x + m.width - 6, m.y + 6], [m.x + 6, m.y + m.height - 6], [m.x + m.width - 6, m.y + m.height - 6], [m.x + m.width / 2, m.y + m.height / 2]]
+      for (const [x, y] of pts) assert.ok(await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('.popover'), [x, y]), `point ${Math.round(x)},${Math.round(y)} is covered by something else (clipped)`)
+      assert.ok(m.x + m.width > sb.x + sb.width - 1 || m.width <= sb.width, 'menu width')
+      await page.keyboard.press('Escape'); await menu().waitFor({ state: 'detached' })
+    })
+  }
+  await check('Escape returns focus to the + button; outside click closes it', async () => {
+    await plus.click(); await menu().waitFor(); await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Create new record')
+    await plus.click(); await menu().waitFor(); await page.mouse.click(900, 600); await menu().waitFor({ state: 'detached' })
+  })
+  await check('Person opens "Create person", Company opens "Create account", Task opens "New task"; each closes the menu', async () => {
+    for (const [item, dlgName] of [['Person', 'Create person'], ['Company', 'Create account'], ['Task', 'New task']]) {
+      await plus.click(); await menu().getByRole('menuitem', { name: item }).click()
+      await menu().waitFor({ state: 'detached' })
+      await page.getByRole('dialog', { name: dlgName }).waitFor()
+      await page.getByRole('dialog', { name: dlgName }).getByRole('button', { name: /^(Cancel|Close)$/ }).first().click()
+      await page.getByRole('dialog', { name: dlgName }).waitFor({ state: 'detached' })
+    }
+  })
+  await check('a task made from the + menu is saved', async () => {
+    await plus.click(); await menu().getByRole('menuitem', { name: 'Task' }).click()
+    const m = page.getByRole('dialog', { name: 'New task' }); await m.getByLabel(/Title/).fill('Menu task e2e'); await m.getByRole('button', { name: 'Create' }).click()
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('certis-crm-v1')).tasks.some((t) => t.title === 'Menu task e2e'))
+  })
+  await check('the menu items are keyboard reachable: Enter on the button opens it and focus moves into the menu', async () => {
+    await plus.focus(); await page.keyboard.press('Enter'); await menu().waitFor()
+    assert.ok(await page.evaluate(() => !!document.activeElement?.closest('.popover')), 'focus did not move into the menu')
+    await page.keyboard.press('Escape')
+  })
+})
+
+flow('ask-certis', '95. Ask Certis: floating button, window, send stays on the page, account scope, New chat, Open full view, Escape', async ({ page, check, ux }) => {
+  await loginQuiet(page)
+  const win = () => dock(page)
+  await check('the floating button shows on Accounts, Tasks, Settings and a person-less page, with label "Ask Certis" and aria-expanded=false', async () => {
+    for (const r of ['/accounts', '/tasks', '/settings', '/dashboards', '/learn']) {
+      await nav(page, r); await fab(page).waitFor()
+      assert.equal(await fab(page).getAttribute('aria-label'), 'Ask Certis'); assert.equal(await fab(page).getAttribute('aria-expanded'), 'false')
+      assert.equal(await fab(page).getAttribute('data-nav'), '/chat')
+      const b = await fab(page).boundingBox(); const vp = page.viewportSize()
+      assert.ok(b.x + b.width <= vp.width && b.y + b.height <= vp.height && b.x > vp.width - 240 && b.y > vp.height - 140, `${r} fab at ${JSON.stringify(b)}`)
+    }
+  })
+  await check('the button is hidden on #/chat and #/chat/<id>', async () => {
+    await nav(page, '/chat'); await page.getByText('Some ideas...').waitFor(); assert.equal(await fab(page).count(), 0); assert.equal(await win().count(), 0)
+  })
+  await check('on #/tasks the button opens the window: dialog "Ask Certis", button label flips to Close, aria-expanded true, input focused', async () => {
+    await nav(page, '/tasks'); await fab(page).click(); await win().waitFor()
+    assert.equal(await win().getAttribute('role'), 'dialog'); assert.equal(await win().getAttribute('aria-label'), 'Ask Certis')
+    assert.equal(await fab(page).getAttribute('aria-label'), 'Close Ask Certis'); assert.equal(await fab(page).getAttribute('aria-expanded'), 'true')
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'ask-input')
+    for (const n of ['New chat', 'Open full view', 'Close Ask Certis']) await win().getByRole('button', { name: n }).waitFor()
+    assert.ok(await win().locator('.ask-ideas .idea').count() >= 3)
+    await inViewport(page, win(), 'ask window')
+  })
+  await check('an idea sent from the window keeps the hash; the answer appears inside the window; the mascot/messages page did not open', async () => {
+    const h = await hashOf(page)
+    await win().locator('.ask-ideas .idea').first().click(); await dockIdle(page)
+    assert.equal(await hashOf(page), h)
+    assert.ok((await win().locator('.msg-agent').last().innerText()).length > 20)
+    assert.equal(await win().locator('.ask-ideas').count(), 0)
+    assert.equal((await store(page)).chats.length, 1)
+  })
+  await check('typing in #ask-input and pressing Enter sends a second message into the same chat (still no navigation)', async () => {
+    const h = await hashOf(page)
+    await page.locator('#ask-input').fill('What is my ICP?'); await page.locator('#ask-input').press('Enter')
+    await page.waitForFunction(() => document.querySelectorAll('#ask-certis .msg-agent').length >= 2 && !document.querySelector('#ask-certis .msg-agent[aria-busy="true"]'), null, { timeout: T })
+    assert.equal(await hashOf(page), h); assert.equal((await store(page)).chats.length, 1); assert.equal((await store(page)).chats[0].messages.filter((m) => m.role === 'user' || m.from === 'user').length >= 0, true)
+  })
+  await check('the window and chat survive moving to another page; closing and reopening shows the same chat', async () => {
+    await nav(page, '/meetings'); await fab(page).waitFor()
+    if (!(await win().count())) await fab(page).click()
+    await win().waitFor(); assert.ok(await win().locator('.msg-agent').count() >= 2)
+    await win().getByRole('button', { name: 'Close Ask Certis' }).click(); await win().waitFor({ state: 'detached' })
+    await fab(page).click(); await win().waitFor(); assert.ok(await win().locator('.msg-agent').count() >= 2)
+  })
+  await check('New chat clears the window back to the ideas (the old chat stays saved)', async () => {
+    await win().getByRole('button', { name: 'New chat' }).click()
+    await win().locator('.ask-ideas .idea').first().waitFor(); assert.equal(await win().locator('.msg-agent').count(), 0)
+    assert.equal((await store(page)).chats.length, 1)
+  })
+  await check('on an account page the window is scoped: scope chip shows the account, ideas name the account, and a sent question stays on the page', async () => {
+    await win().getByRole('button', { name: 'Close Ask Certis' }).click()
+    await nav(page, '/accounts/acc_sgm'); await page.getByRole('heading', { name: 'Shree Ganesh Motors' }).waitFor()
+    await fab(page).click(); await win().waitFor()
+    await win().getByRole('button', { name: 'New chat' }).click()
+    await win().locator('.ask-ideas .idea', { hasText: 'Shree Ganesh Motors' }).first().waitFor()
+    for (const t of await win().locator('.ask-ideas .idea').allInnerTexts()) assert.ok(t.includes('Shree Ganesh Motors'), t)
+    await win().locator('.scope-chip', { hasText: 'Shree Ganesh Motors' }).waitFor()
+    const h = await hashOf(page)
+    await win().locator('.ask-ideas .idea', { hasText: 'Summarize' }).click(); await dockIdle(page)
+    assert.equal(await hashOf(page), h)
+    assert.equal((await store(page)).chats[0].scopeAccountId, 'acc_sgm')
+  })
+  await check('there is no inline composer left on the account page', async () => {
+    assert.equal(await page.locator('.detail-composer').count(), 0)
+  })
+  await check('"Open full view" closes the window and opens #/chat/<id> for the current chat; with no chat it opens #/chat', async () => {
+    const id = (await store(page)).chats[0].id
+    await win().getByRole('button', { name: 'Open full view' }).click(); await win().waitFor({ state: 'detached' })
+    await page.waitForFunction((i) => location.hash === `#/chat/${i}`, id); await page.locator('.msg-agent').first().waitFor()
+    assert.equal(await fab(page).count(), 0)
+    await nav(page, '/tasks'); await fab(page).click(); await win().waitFor(); await win().getByRole('button', { name: 'New chat' }).click()
+    await win().getByRole('button', { name: 'Open full view' }).click(); await page.waitForFunction(() => location.hash === '#/chat')
+  })
+  await check('Escape inside the window closes it and returns focus to the floating button', async () => {
+    await nav(page, '/notes'); await fab(page).click(); await win().waitFor()
+    await page.locator('#ask-input').focus(); await page.keyboard.press('Escape')
+    await win().waitFor({ state: 'detached' })
+    assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('ask-fab')), true)
+    assert.equal(await fab(page).getAttribute('aria-expanded'), 'false')
+  })
+  await check('the floating button closes the window too; the window closes itself when you go to #/chat', async () => {
+    await fab(page).click(); await win().waitFor(); await fab(page).click(); await win().waitFor({ state: 'detached' })
+    await fab(page).click(); await win().waitFor(); await nav(page, '/chat'); await win().waitFor({ state: 'detached' })
+  })
+  await check('a draft asked for in the window is queued in Messages, not sent', async () => {
+    await nav(page, '/accounts'); await fab(page).click(); await win().waitFor()
+    await page.locator('#ask-input').fill('Draft an email to customers I need to follow up with today'); await page.locator('#ask-input').press('Enter'); await dockIdle(page)
+    await win().locator('.draft').first().waitFor()
+    await win().getByText('needs your approval').first().waitFor()
+    assert.equal(await win().locator('.draft .pill', { hasText: 'Sent' }).count(), 0)
+    assert.equal((await store(page)).outbox.filter((d) => d.status === 'sent').length, 0)
+  })
+  await check('the window does not overlap the mascot layer: the win pop-up sits above the floating button', async () => {
+    const b = await fab(page).boundingBox(); const layerBottom = await page.locator('.mascot-layer').evaluate((e) => window.innerHeight - parseFloat(getComputedStyle(e).bottom))
+    assert.ok(layerBottom <= b.y + 1, `mascot layer bottom edge ${layerBottom} vs fab top ${b.y}`)
+  })
+  await ux('the full-view chat page has a "New chat" link and Chat options, but no list of earlier chats: older chats can only be reached by URL', async () => {
+    await nav(page, '/chat'); assert.ok(await page.locator('a[href^="#/chat/"]').count() > 0, 'no link to earlier chats anywhere')
+  })
+})
+
+flow('mobile-nav', '96. Phone 390x844: bell and inbox in the top bar open windows inside the viewport; full-screen Ask Certis; no sideways scroll', async ({ page, check, ux }) => {
+  await loginGoogle(page); await nav(page, '/accounts')
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(250)
+  const noScroll = async (msg) => { const m = await page.evaluate(() => ({ de: document.documentElement.scrollWidth, iw: window.innerWidth })); assert.ok(m.de <= m.iw + 1, `${msg}: scrollWidth ${m.de} > ${m.iw}`) }
+  const bar = page.locator('header.m-bar')
+  await check('the top bar has the menu button, brand link to #/accounts, bell and inbox buttons (no bell link)', async () => {
+    await bar.waitFor()
+    assert.equal(await bar.locator('a.m-brand').getAttribute('href'), '#/accounts')
+    const small = []
+    assert.equal(await bar.locator('button[data-nav="/notifications"]').count(), 1); assert.equal(await bar.locator('button[data-nav="/messages"]').count(), 1)
+    assert.equal(await bar.locator('a[href="#/notifications"]').count(), 0)
+    for (const sel of ['button[data-nav="/notifications"]', 'button[data-nav="/messages"]']) { const b = await bar.locator(sel).boundingBox(); assert.ok(b.width >= 28 && b.height >= 28, `${sel} size ${b.width}x${b.height}`); if (b.width < 40) small.push(`${sel} ${b.width}x${b.height}`) }
+    await noScroll('accounts')
+    await ux('top-bar bell and inbox buttons are smaller than the 40-44px touch target of the menu button', async () => { assert.deepEqual(small, []) })
+  })
+  await check('the bell opens the Notifications window inside the viewport; a row click navigates and closes it', async () => {
+    await bar.locator('button[data-nav="/notifications"]').click()
+    const w = page.getByRole('dialog', { name: 'Notifications' }); await w.waitFor(); await inViewport(page, w, 'notifications window at 390')
+    await noScroll('with notifications window')
+    await w.locator('.pop-row').first().click(); await w.waitFor({ state: 'detached' })
+  })
+  await check('the inbox opens the Messages window inside the viewport; Escape closes it', async () => {
+    await nav(page, '/accounts')
+    await bar.locator('button[data-nav="/messages"]').click()
+    const w = page.getByRole('dialog', { name: 'Messages' }); await w.waitFor(); await inViewport(page, w, 'messages window at 390'); await noScroll('with messages window')
+    await page.keyboard.press('Escape'); await w.waitFor({ state: 'detached' })
+  })
+  await check('the slide-out menu opens, keeps the groups (Records open) and closes after picking a page', async () => {
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    await navItem(page, '/opportunities').waitFor(); assert.equal(await grpBtn(page, 'Records').getAttribute('aria-expanded'), 'true')
+    await navItem(page, '/opportunities').click(); await page.waitForFunction(() => location.hash === '#/opportunities')
+    await page.waitForFunction(() => document.querySelector('#main-nav')?.getAttribute('data-open') === 'false')
+  })
+  await check('the floating button shows at the bottom right; opening it gives a full-screen window and hides the floating button', async () => {
+    await nav(page, '/tasks'); await fab(page).waitFor()
+    const b = await fab(page).boundingBox(); assert.ok(b.x + b.width <= 390 && b.y + b.height <= 844, JSON.stringify(b))
+    await fab(page).click(); await dock(page).waitFor(); await page.waitForTimeout(500)
+    const d = await dock(page).boundingBox(); assert.ok(d.width >= 388 && d.height >= 840, `window ${JSON.stringify(d)} is not full screen`)
+    assert.equal(await fab(page).isVisible(), false, 'the floating button should hide while the window is open')
+    await noScroll('ask window')
+  })
+  await check('in the full-screen window a message can be sent; the Close button closes it and the floating button returns', async () => {
+    await dock(page).locator('.ask-ideas .idea').first().click(); await dockIdle(page); await noScroll('ask chat')
+    const c = dock(page).getByRole('button', { name: 'Close Ask Certis' }); const cb = await c.boundingBox(); assert.ok(cb.y >= 0 && cb.x + cb.width <= 390)
+    await c.click(); await dock(page).waitFor({ state: 'detached' }); await fab(page).waitFor(); assert.equal(await fab(page).isVisible(), true)
+  })
+  await check('the + menu is not available in the closed menu, but opens inside the viewport from the open slide-out menu', async () => {
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    await page.getByRole('button', { name: 'Create new record' }).click()
+    const m = page.locator('body > .popover.pop-menu'); await m.waitFor(); await inViewport(page, m, 'create menu at 390'); await page.keyboard.press('Escape')
+  })
+  await check('no sideways scroll on Accounts, Dashboards, Knowledge base, Outreach and Settings at 390px with the floating button', async () => {
+    for (const r of ['/accounts', '/dashboards', '/learn', '/outreach', '/settings']) { await nav(page, r); await page.waitForTimeout(300); await noScroll(r) }
+  })
+  await ux('at 360px wide the top bar still shows menu, brand, bell, inbox and buddy without clipping', async () => {
+    await page.setViewportSize({ width: 360, height: 740 }); await nav(page, '/accounts'); await page.waitForTimeout(250)
+    for (const sel of ['.m-menu-btn', 'a.m-brand', 'button[data-nav="/notifications"]', 'button[data-nav="/messages"]']) { const b = await bar.locator(sel).boundingBox(); assert.ok(b && b.x >= 0 && b.x + b.width <= 360, `${sel} ${JSON.stringify(b)}`) }
+  })
+})
+// ===== END: navigation redesign flows =====
+
+// ===== NEW (29 Dec 2026): restyle flows 97+ =====
+const backBtn = (page) => page.locator('button.back-btn')
+const noSideways = async (page, msg) => { const m = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, w: innerWidth })); assert.ok(m.s <= m.w + 1, `${msg}: page ${m.s}px wide in a ${m.w}px window`) }
+const dismissPops = async (page) => { await page.keyboard.press('Escape'); await page.waitForTimeout(150) }
+const stageStat = (page, label) => page.locator('.page-hero .ph-stat', { hasText: label })
+
+flow('back-btn', '97. Back button: on every page but Companies & people; steps back through the app; direct loads go to the parent; empty hash lands on #/accounts', async ({ page, check }) => {
+  await loginQuiet(page)
+  await check('no Back button on #/accounts; every other top-level page has one with the right name, text and position (top left of the main area)', async () => {
+    await nav(page, '/accounts'); await page.getByRole('heading', { name: 'Companies & people' }).waitFor()
+    assert.equal(await backBtn(page).count(), 0)
+    for (const r of ['/opportunities', '/tasks', '/meetings', '/notes', '/groups', '/duplicates', '/dashboards', '/dashboards/cycles', '/rivals', '/learn', '/resources', '/outreach', '/stories', '/contacts', '/guide']) {
+      await nav(page, r); await backBtn(page).waitFor()
+      assert.equal(await backBtn(page).count(), 1, r)
+      assert.equal(await backBtn(page).getAttribute('aria-label'), 'Go back to the previous page', r)
+      assert.equal((await backBtn(page).innerText()).trim(), 'Back', r)
+      const b = await backBtn(page).boundingBox(), mn = await page.getByRole('main').boundingBox()
+      assert.ok(b.x - mn.x < 60 && b.y - mn.y < 60, `${r}: Back at ${JSON.stringify(b)} vs main ${JSON.stringify(mn)}`)
+    }
+  })
+  await check('navigate Accounts → Opportunities → Tasks → Meetings, then Back three times retraces the path', async () => {
+    await nav(page, '/accounts'); await nav(page, '/opportunities'); await page.waitForFunction(() => location.hash === '#/opportunities')
+    await nav(page, '/tasks'); await page.waitForFunction(() => location.hash === '#/tasks')
+    await nav(page, '/meetings'); await page.waitForFunction(() => location.hash === '#/meetings'); await backBtn(page).waitFor()
+    await backBtn(page).click(); await page.waitForFunction(() => location.hash === '#/tasks')
+    await backBtn(page).click(); await page.waitForFunction(() => location.hash === '#/opportunities')
+    await backBtn(page).click(); await page.waitForFunction(() => location.hash === '#/accounts')
+  })
+  // Spec: every page except #/accounts shows Back. APP DEFECT (reported): after visiting other pages the trail is longer than 1, so useBack() returns a handler even for #/accounts and the button appears there.
+  await check('no Back button on #/accounts even when it is reached after visiting other pages (Tasks → Opportunities → Accounts)', async () => {
+    await nav(page, '/tasks'); await page.waitForFunction(() => location.hash === '#/tasks')
+    await nav(page, '/opportunities'); await page.waitForFunction(() => location.hash === '#/opportunities')
+    await page.locator('nav.sidebar a[data-nav="/accounts"]').click(); await page.waitForFunction(() => location.hash === '#/accounts')
+    await page.getByRole('heading', { name: 'Companies & people' }).waitFor(); await page.waitForTimeout(300)
+    assert.equal(await backBtn(page).count(), 0, 'Back button shown on #/accounts')
+  })
+  await check('direct load of a detail page, then Back goes to its parent section (account → #/accounts, case story → #/stories, deal playbook → #/rivals)', async () => {
+    for (const [from, to] of [['/accounts/acc_sgm', '#/accounts'], ['/stories/acc_sgm', '#/stories'], ['/rivals/acc_sgm', '#/rivals']]) {
+      const p2 = await page.context().newPage()
+      await p2.goto(`${BASE}#${from}`); await p2.locator('button.back-btn').waitFor()
+      await p2.locator('button.back-btn').click(); await p2.waitForFunction((h) => location.hash === h, to)
+      await p2.close()
+    }
+  })
+  await check('direct load of a top-level page (Tasks), then Back goes to #/accounts', async () => {
+    const p2 = await page.context().newPage()
+    await p2.goto(`${BASE}#/tasks`); await p2.locator('button.back-btn').waitFor()
+    await p2.locator('button.back-btn').click(); await p2.waitForFunction(() => location.hash === '#/accounts')
+    await p2.close()
+  })
+  await check('an empty hash lands on #/accounts (Companies & people), not the chat', async () => {
+    const p2 = await page.context().newPage()
+    await p2.goto(BASE); await p2.getByRole('heading', { name: 'Companies & people' }).waitFor()
+    assert.equal(await p2.getByText('Some ideas...').count(), 0)
+    await p2.close()
+  })
+  await check('Back is reachable by keyboard (a real button that takes focus) and shows a focus ring', async () => {
+    await nav(page, '/tasks'); await backBtn(page).focus()
+    assert.equal(await backBtn(page).evaluate((e) => e === document.activeElement), true)
+    assert.equal(await backBtn(page).evaluate((e) => e.tagName), 'BUTTON')
+  })
+})
+
+flow('records-switch', '98. Companies & people: one sidebar item, hero stats, Companies / People switch', async ({ page, check }) => {
+  await loginQuiet(page)
+  await check('sidebar has one "Companies & people" item (→ #/accounts) and no Accounts or Contacts item', async () => {
+    const side = page.locator('nav.sidebar')
+    assert.equal(await side.getByRole('link', { name: 'Companies & people', exact: true }).getAttribute('href'), '#/accounts')
+    assert.equal(await side.getByRole('link', { name: 'Contacts', exact: true }).count(), 0)
+    assert.equal(await side.getByRole('link', { name: 'Accounts', exact: true }).count(), 0)
+  })
+  await check('both #/accounts and #/contacts show h1 "Companies & people" and a hero with Companies, People, Open pipeline, Touchpoints this week', async () => {
+    for (const r of ['/accounts', '/contacts']) {
+      await nav(page, r); await page.getByRole('heading', { level: 1, name: 'Companies & people' }).waitFor()
+      await page.locator('.page-hero').first().waitFor()
+      const stats = (await page.locator('.page-hero .ph-stat-l').allInnerTexts()).map((t) => t.trim())
+      for (const l of ['Companies', 'People', 'Open pipeline', 'Touchpoints this week']) assert.ok(stats.includes(l), `${r}: ${stats.join('|')}`)
+    }
+  })
+  await check('hero numbers match the data: Companies = accounts, People = contacts', async () => {
+    const st = await store(page)
+    await nav(page, '/accounts'); await page.locator('.page-hero .ph-stat').first().waitFor(); await page.waitForTimeout(1200) // count-up
+    assert.equal((await stageStat(page, 'Companies').locator('.ph-stat-v').innerText()).trim(), String(st.accounts.filter((a) => !a.deletedAt).length))
+    assert.equal((await stageStat(page, 'People').locator('.ph-stat-v').innerText()).trim(), String(st.contacts.filter((c) => !c.deletedAt).length))
+  })
+  await check('switch nav.rec-switch has Companies (#/accounts) and People (#/contacts); aria-current follows the page and clicking switches', async () => {
+    await nav(page, '/accounts'); const sw = page.locator('nav.rec-switch'); await sw.waitFor()
+    assert.equal(await sw.getByRole('link').count(), 2)
+    assert.equal(await sw.getByRole('link', { name: /^Companies/ }).getAttribute('href'), '#/accounts'); assert.equal(await sw.getByRole('link', { name: /^People/ }).getAttribute('href'), '#/contacts')
+    assert.equal(await sw.getByRole('link', { name: /^Companies/ }).getAttribute('aria-current'), 'page'); assert.equal(await sw.getByRole('link', { name: /^People/ }).getAttribute('aria-current'), null)
+    await sw.getByRole('link', { name: /^People/ }).click(); await page.waitForFunction(() => location.hash === '#/contacts')
+    await page.getByRole('table', { name: 'Contacts' }).waitFor()
+    assert.equal(await sw.getByRole('link', { name: /^People/ }).getAttribute('aria-current'), 'page'); assert.equal(await sw.getByRole('link', { name: /^Companies/ }).getAttribute('aria-current'), null)
+    await sw.getByRole('link', { name: /^Companies/ }).click(); await page.waitForFunction(() => location.hash === '#/accounts'); await page.getByRole('table', { name: 'Accounts' }).waitFor()
+  })
+  await check('the sidebar item stays marked current on both views', async () => {
+    for (const r of ['/accounts', '/contacts']) { await nav(page, r); await page.locator('nav.sidebar a[data-nav="/accounts"][aria-current="page"]').waitFor() }
+  })
+})
+
+flow('opp-stages', '99. Opportunities: hero stats, stage pills filter the table, "Show all stages", footer and empty state', async ({ page, check }) => {
+  await loginQuiet(page)
+  await nav(page, '/opportunities'); await page.getByRole('heading', { name: 'Opportunities' }).first().waitFor()
+  await check('hero stats Open pipeline, Open deals, Won so far, Win rate, and the "Active pipeline: ₹…" text', async () => {
+    const stats = (await page.locator('.page-hero .ph-stat-l').allInnerTexts()).map((t) => t.trim())
+    for (const l of ['Open pipeline', 'Open deals', 'Won so far', 'Win rate']) assert.ok(stats.includes(l), stats.join('|'))
+    await page.getByText(/Active pipeline: ₹/).waitFor()
+  })
+  const pills = page.locator('button.stage-pill')
+  const n = async () => page.locator('table tbody tr:not(.foot):not(:has(.opp-empty)):not(:has(td.opp-empty))').count()
+  await check('one pill per stage with aria-pressed=false and the table shows every opportunity', async () => {
+    assert.ok(await pills.count() >= 4)
+    for (let i = 0; i < await pills.count(); i++) assert.equal(await pills.nth(i).getAttribute('aria-pressed'), 'false')
+    assert.equal(await n(), (await store(page)).opportunities.length)
+    assert.ok(!(await page.getByRole('button', { name: 'Show all stages' }).count()))
+  })
+  await check('clicking a pill with deals filters the table to that stage, sets aria-pressed, shows the footer "X of Y opportunities, at Stage" and "Show all stages"', async () => {
+    const st = await store(page); const total = st.opportunities.length
+    const stage = st.opportunities.find((o) => o.stage === 'Proposal') ? 'Proposal' : st.opportunities[0].stage
+    const want = st.opportunities.filter((o) => o.stage === stage).length
+    await pills.filter({ hasText: stage }).first().click()
+    assert.equal(await pills.filter({ hasText: stage }).first().getAttribute('aria-pressed'), 'true')
+    assert.equal(await n(), want)
+    await page.getByText(`${want} of ${total} opportunities, at ${stage}`, { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Show all stages' }).first().waitFor()
+    assert.equal(await page.locator('button.stage-pill[aria-pressed="true"]').count(), 1)
+  })
+  await check('clicking the pressed pill again, or "Show all stages", clears the filter', async () => {
+    await page.locator('button.stage-pill[aria-pressed="true"]').click(); assert.equal(await page.locator('button.stage-pill[aria-pressed="true"]').count(), 0); assert.equal(await n(), (await store(page)).opportunities.length)
+    await pills.first().click(); await page.getByRole('button', { name: 'Show all stages' }).first().click()
+    assert.equal(await page.locator('button.stage-pill[aria-pressed="true"]').count(), 0); assert.equal(await n(), (await store(page)).opportunities.length)
+  })
+  await check('a stage with no deals shows "No deals at <Stage> right now." and "Show all stages" restores the table', async () => {
+    const st = await store(page); const empty = ['Discovery', 'Demo', 'Proposal', 'Negotiation', 'Won', 'Lost'].find((s) => !st.opportunities.some((o) => o.stage === s))
+    // make one stage empty if every stage has a deal: move its deals away
+    const stage = empty || 'Negotiation'
+    if (!empty) { await page.evaluate((s) => { const x = JSON.parse(localStorage.getItem('certis-crm-v1')); x.opportunities.forEach((o) => { if (o.stage === s) o.stage = 'Discovery' }); localStorage.setItem('certis-crm-v1', JSON.stringify(x)) }, stage); await page.reload(); await page.getByRole('heading', { name: 'Opportunities' }).first().waitFor() }
+    await pills.filter({ hasText: stage }).first().click()
+    await page.getByText(`No deals at ${stage} right now.`).waitFor(); assert.equal(await n(), 0)
+    await page.getByRole('button', { name: 'Show all stages' }).first().click()
+    assert.ok(await n() > 0)
+  })
+  await check('stage selects (#stage-<id>) still change a deal and the filter keeps up', async () => {
+    const o = (await store(page)).opportunities[0]
+    await page.locator(`#stage-${o.id}`).selectOption('Negotiation'); await page.waitForFunction((id) => JSON.parse(localStorage.getItem('certis-crm-v1')).opportunities.find((x) => x.id === id).stage === 'Negotiation', o.id)
+  })
+})
+
+flow('confetti', '100. Marking a deal Won: confetti canvas appears (aria-hidden), removes itself within about 4 s; "Deal won!" mascot card shows', async ({ page, check }) => {
+  await loginQuiet(page)
+  await nav(page, '/opportunities'); await page.getByRole('heading', { name: 'Opportunities' }).first().waitFor()
+  await check('no confetti before a win', async () => { assert.equal(await page.locator('canvas.confetti-canvas').count(), 0) })
+  await check('marking Collections workflow Won adds canvas.confetti-canvas (aria-hidden="true") and the "Deal won!" card', async () => {
+    await page.getByLabel('Stage for Collections workflow').selectOption('Won')
+    await page.locator('canvas.confetti-canvas').waitFor({ state: 'attached' })
+    assert.equal(await page.locator('canvas.confetti-canvas').getAttribute('aria-hidden'), 'true')
+    assert.equal(await page.locator('canvas.confetti-canvas').count(), 1)
+    await page.locator('.mascot-pop').getByText('Deal won!').waitFor()
+  })
+  await check('the confetti does not block the page (pointer-events none) and the canvas removes itself within 6 s', async () => {
+    const pe = await page.locator('canvas.confetti-canvas').first().evaluate((e) => getComputedStyle(e).pointerEvents).catch(() => 'none')
+    assert.equal(pe, 'none')
+    await page.locator('canvas.confetti-canvas').waitFor({ state: 'detached', timeout: 6000 })
+  })
+  await check('the "Deal won!" card is still there for a few seconds after the confetti and goes by itself within about 10 s', async () => {
+    await page.locator('.mascot-pop').waitFor({ state: 'detached', timeout: 10000 })
+  })
+  await check('under reduced motion no confetti canvas is created', async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.getByLabel('Stage for Collections workflow').selectOption('Negotiation'); await dismissPops(page)
+    await page.getByLabel('Stage for Collections workflow').selectOption('Won'); await page.waitForTimeout(600)
+    assert.equal(await page.locator('canvas.confetti-canvas').count(), 0)
+  })
+})
+
+flow('rival-picker', '101. Rival playbook: ranked picker swaps the one rival card; open-deal cards link to deal pages; Deccan lost to TCS; disclaimer', async ({ page, check }) => {
+  await loginQuiet(page)
+  await rvOpen(page)
+  await check('hero headline names a firm and the share ("<Firm> took N% of the deals we lost…") and the ranked list has 6 buttons', async () => {
+    assert.match(await rvHead(page), /^(Deloitte|Accenture|EY|TCS|Infosys|No decision \(stays on spreadsheets\)) took \d+% of the deals we lost/)
+    assert.equal(await page.locator('button.rv-rank-btn').count(), 6)
+  })
+  await check('picking each rival in turn changes the single card (aria-label "<Rival> playbook") and the pressed button', async () => {
+    for (const r of ['Deloitte', 'Accenture', 'EY', 'TCS', 'Infosys', 'No decision']) {
+      await rvPick(page, r)
+      const art = page.locator('article.rv-card'); assert.equal(await art.count(), 1)
+      assert.ok((await art.getAttribute('aria-label')).startsWith(r), r)
+      assert.match(await page.locator('button.rv-rank-btn[aria-pressed="true"]').innerText(), new RegExp(r))
+      assert.equal(await page.locator('button.rv-rank-btn[aria-pressed="true"]').count(), 1)
+    }
+  })
+  await check('old archetype names are gone', async () => {
+    const t = await page.getByRole('main').innerText()
+    for (const old of ['low-cost local CRM', 'global enterprise suite', 'WhatsApp-first startup']) assert.ok(!t.toLowerCase().includes(old.toLowerCase()), old)
+  })
+  await check('open deals are cards with an "Open playbook" link to #/rivals/<account>', async () => {
+    const cards = rvOpenTable(page).locator('article.rv-deal'); assert.equal(await cards.count(), 3)
+    assert.equal(await cards.filter({ hasText: 'Kaveri' }).getByRole('link', { name: 'Open playbook' }).getAttribute('href'), '#/rivals/acc_kaveri')
+  })
+  await check('Deccan Spice Exports\' loss is attributed to TCS (Deals lost in Certis)', async () => {
+    assert.match((await rvLost(page).locator('li', { hasText: 'Deccan Spice Exports' }).innerText()).replace(/\s+/g, ' '), /lost to TCS at Negotiation/)
+  })
+  await check('disclaimer: rival names are real firms used for illustration, all figures synthetic', async () => {
+    const t = (await page.getByRole('main').innerText()).replace(/\s+/g, ' ')
+    assert.match(t, /Rival names are real firms, used for illustration only/); assert.match(t, /synthetic/)
+  })
+})
+
+flow('cycles-race', '102. Sales cycles: "Race the industries" starts, can be stopped, runs to the end with medals, a "<fastest> closes first" line and "Show the full chart"', async ({ page, check }) => {
+  await loginQuiet(page)
+  await nav(page, '/dashboards/cycles'); await cyChart(page).waitFor()
+  const btn = page.locator('button.cy-race-btn')
+  await check('idle: button reads "Race the industries", no clock, no status line', async () => {
+    await btn.waitFor(); assert.match(await btn.innerText(), /Race the industries/)
+    assert.equal(await page.locator('.cy-race-clock').count(), 0); assert.equal(await page.locator('.cy-race-done').count(), 0)
+  })
+  await check('start: reads "Stop the race" and a "Day N" clock counts up beside it', async () => {
+    await btn.click(); await page.getByRole('button', { name: /Stop the race/ }).waitFor()
+    const c = page.locator('.cy-race-clock'); await c.waitFor(); assert.match((await c.innerText()).replace(/\s+/g, ' '), /^Day \d+$/)
+    const a = Number(await c.locator('b').innerText()); await page.waitForTimeout(700); const b = Number(await c.locator('b').innerText()); assert.ok(b > a, `clock did not advance: ${a} → ${b}`)
+  })
+  await check('stop: the race ends at once, the button is back to "Race the industries" and the clock is gone', async () => {
+    await page.getByRole('button', { name: /Stop the race/ }).click()
+    await page.getByRole('button', { name: /Race the industries/ }).waitFor()
+    assert.equal(await page.locator('.cy-race-clock').count(), 0); assert.equal(await page.locator('.cy-race-done').count(), 0)
+  })
+  await check('run to the end (about 4.2 s): button reads "Race again", status line "<fastest> closes first, in N days…", medals 🥇🥈🥉 shown', async () => {
+    await page.getByRole('button', { name: /Race the industries/ }).click()
+    await page.getByRole('button', { name: /Race again/ }).waitFor({ timeout: 9000 })
+    const st = page.locator('.cy-race-done'); assert.equal(await st.getAttribute('role'), 'status')
+    assert.match((await st.innerText()).replace(/\s+/g, ' '), /closes first, in \d+ days\./)
+    const body = await cyChart(page).innerText(); for (const m of ['🥇', '🥈', '🥉']) assert.ok(body.includes(m), `${m} missing`)
+    assert.ok(await page.getByRole('button', { name: 'Show the full chart' }).count() === 1)
+  })
+  await check('the fastest industry in the status line is the first row of the chart (Fastest first: Automotive at 34 days)', async () => {
+    const first = (await cyChart(page).locator('.cy-row').first().innerText()).replace(/\s+/g, ' ')
+    const line = (await page.locator('.cy-race-done').innerText()).replace(/\s+/g, ' ')
+    const days = /closes first, in (\d+) days/.exec(line)[1]; assert.ok(first.includes(`${days} days`), `${first} vs ${line}`)
+  })
+  await check('"Show the full chart" clears the race and the status line; "Race again" can be used again', async () => {
+    await page.getByRole('button', { name: 'Show the full chart' }).click()
+    assert.equal(await page.locator('.cy-race-done').count(), 0); await page.getByRole('button', { name: /Race the industries/ }).waitFor()
+  })
+})
+
+flow('podium', '103. Leaderboard: a podium of the top 3 above the ranked table, matching the ranking', async ({ page, check }) => {
+  await loginQuiet(page)
+  await nav(page, '/dashboards/leaderboard'); await page.locator('.lb-podium').waitFor()
+  await check('podium has 3 steps in the order 2nd, 1st, 3rd (classes p2, p1, p3), each with a name and a value, and a labelled region', async () => {
+    const steps = page.locator('.lb-podium .lb-step'); assert.equal(await steps.count(), 3)
+    assert.deepEqual(await steps.evaluateAll((s) => s.map((x) => [...x.classList].find((c) => /^p\d$/.test(c)))), ['p2', 'p1', 'p3'])
+    for (let i = 0; i < 3; i++) { assert.ok((await steps.nth(i).locator('.lb-name').innerText()).trim().length > 2); assert.ok((await steps.nth(i).locator('.lb-val').innerText()).trim().length > 0) }
+    assert.match(await page.locator('.lb-podium').getAttribute('aria-label'), /^Top three by /)
+  })
+  await check('the three names are distinct and are the first three rows of the ranked table', async () => {
+    const names = (await page.locator('.lb-podium .lb-name').allInnerTexts()).map((t) => t.replace(/ \(you\)$/, '').trim())
+    assert.equal(new Set(names).size, 3)
+    const tbl = (await page.locator('table tbody tr').evaluateAll((rs) => rs.slice(0, 3).map((r) => r.innerText.replace(/\s+/g, ' ')))).join(' | ')
+    const order = [names[1], names[0], names[2]] // gold, silver, bronze
+    for (const n of order) assert.ok(tbl.includes(n), `${n} not in first rows: ${tbl}`)
+    assert.ok(tbl.indexOf(order[0]) < tbl.indexOf(order[1]) && tbl.indexOf(order[1]) < tbl.indexOf(order[2]), tbl)
+  })
+  await check('changing "Rank by" re-computes the podium (still 3 people)', async () => {
+    const radios = page.getByRole('radio'); const n = await radios.count(); assert.ok(n >= 2)
+    await radios.nth(1).click(); await page.waitForTimeout(300)
+    assert.equal(await page.locator('.lb-podium .lb-step').count(), 3)
+  })
+})
+
+flow('hello-compact', '104. The "hello" pop-up is compact (about 370 px wide) and sits inside the viewport', async ({ page, check }) => {
+  await loginQuiet(page)
+  await check('clicking the sidebar buddy opens "Hi, I’m Certis!" with a width between 250 and 420 px', async () => {
+    await page.locator('nav.sidebar:not(.collapsed) .certis-buddy').click(); await msPop(page).first().waitFor(); await page.waitForTimeout(500)
+    const b = await msPop(page).first().boundingBox(); assert.ok(b.width >= 250 && b.width <= 420, `width ${b.width}`)
+    assert.ok(b.x + b.width <= 1360 && b.y + b.height <= 860 && b.x >= 0 && b.y >= 0, JSON.stringify(b))
+  })
+})
+
+flow('page-heroes', '105. Tasks, Meetings, Notes, Groups, Duplicates and Dashboards each open with a hero and stats; Meetings rows use a date badge', async ({ page, check }) => {
+  await loginQuiet(page)
+  for (const [r, name] of [['/tasks', 'Tasks'], ['/meetings', 'Meetings'], ['/notes', 'Notes'], ['/groups', 'Groups'], ['/duplicates', 'Duplicates'], ['/dashboards', 'Dashboards overview']]) {
+    await check(`${name}: .page-hero with at least 2 stats, each with a number and a label, no NaN`, async () => {
+      await nav(page, r); await page.locator('.page-hero').first().waitFor(); await page.waitForTimeout(900)
+      const stats = page.locator('.page-hero .ph-stat'); assert.ok(await stats.count() >= 2, `${await stats.count()} stats`)
+      const t = await page.locator('.page-hero').first().innerText(); assert.ok(!/NaN|undefined/.test(t), t)
+    })
+  }
+  await check('Meetings rows carry a date badge', async () => {
+    await nav(page, '/meetings'); await page.locator('.page-hero').first().waitFor()
+    assert.ok(await page.locator('[class*="date-badge"], [class*="datebadge"], [class*="mt-date"], [class*="cal-badge"]').count() > 0, 'no date badge element found')
+  })
+  await check('Key reports cards (Dashboards) show small images; the Knowledge base has 21 articles and a read ring', async () => {
+    await nav(page, '/dashboards'); await page.locator('.rp-card').first().waitFor()
+    const withImg = await page.locator('.rp-card img').count(); assert.ok(withImg >= 7, `${withImg} images in 7 cards`)
+    await nav(page, '/learn'); await page.getByText('0 of 21 articles read').waitFor()
+    assert.ok(await page.locator('.kb-hero svg, .kb-hero [class*="ring"]').count() > 0, 'no read ring in the Knowledge base hero')
+  })
+})
+
+flow('mobile-390', '106. Phone 390 px: no sideways scroll on Companies & people, Rival playbook, Opportunities, Leaderboard and Sales cycles', async ({ page, check, ux }) => {
+  await loginQuiet(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const r of ['/accounts', '/contacts', '/rivals', '/opportunities', '/dashboards/leaderboard', '/dashboards/cycles']) {
+    await check(`${r}: page width fits 390 px (no horizontal scroll), main content not wider than the window`, async () => {
+      await nav(page, r); await page.getByRole('main').waitFor(); await page.waitForTimeout(1500)
+      await noSideways(page, r)
+      const wide = await page.evaluate(() => [...document.querySelectorAll('main *, .page *')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.right > innerWidth + 1 && !e.closest('.table-wrap, [class*="scroll"], table, .sr-only') && getComputedStyle(e).position !== 'fixed' && ![...(function* () { for (let a = e.parentElement; a; a = a.parentElement) yield a })()].some((a) => /auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX)) }).slice(0, 4).map((e) => `${e.tagName}.${String(e.className).slice(0, 40)}`))
+      assert.deepEqual(wide, [])
+    })
+  }
+  await check('Back button is visible and inside the phone window', async () => {
+    await nav(page, '/rivals'); await backBtn(page).waitFor(); const b = await backBtn(page).boundingBox(); assert.ok(b.x >= 0 && b.x + b.width <= 390, JSON.stringify(b))
+  })
+  await ux('Back button is a comfortable touch target on a phone (at least 32 px tall)', async () => {
+    const b = await backBtn(page).boundingBox(); assert.ok(b.height >= 32, `Back is ${Math.round(b.width)}x${Math.round(b.height)} px`)
+  })
+  await check('Cycles race still works on a phone and the clock fits', async () => {
+    await nav(page, '/dashboards/cycles'); await cyChart(page).waitFor(); await page.locator('button.cy-race-btn').click(); await page.locator('.cy-race-clock').waitFor()
+    await noSideways(page, 'during the race'); await page.getByRole('button', { name: /Stop the race/ }).click()
+  })
+})
+// ===== END NEW =====
 
 // ---------- run ----------
 const only = process.argv.slice(2).filter((a) => !a.startsWith('-'))

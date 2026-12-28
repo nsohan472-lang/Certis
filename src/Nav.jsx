@@ -26,7 +26,7 @@ export const colorFor = (path) => NAV_COLOR[path] || '#4f46e5'
 
 // The menu groups. Each item: [path, icon, label].
 export const NAV_GROUPS = [
-  { id: 'records', label: 'Records', icon: 'kanban', color: '#2563eb', items: [['/accounts', 'building', 'Accounts'], ['/opportunities', 'rings', 'Opportunities'], ['/contacts', 'person', 'Contacts'], ['/groups', 'people', 'Groups'], ['/duplicates', 'copy', 'Duplicates']] },
+  { id: 'records', label: 'Records', icon: 'kanban', color: '#2563eb', items: [['/accounts', 'building', 'Companies & people'], ['/opportunities', 'rings', 'Opportunities'], ['/groups', 'people', 'Groups'], ['/duplicates', 'copy', 'Duplicates']] },
   { id: 'insights', label: 'Insights', icon: 'chart', color: '#7c3aed', items: [['/dashboards', 'chart', 'Dashboards'], ['/dashboards/cycles', 'clock', 'Sales cycles'], ['/stories', 'film', 'Case story'], ['/rivals', 'target', 'Rival playbook']] },
   { id: 'enable', label: 'Enablement', icon: 'spark', color: '#0d9488', items: [['/learn', 'book', 'Knowledge base'], ['/resources', 'briefcase', 'Resourcing']] },
   { id: 'work', label: 'My work', icon: 'check', color: '#b45309', items: [['/tasks', 'check', 'Tasks'], ['/meetings', 'calendar', 'Meetings'], ['/notes', 'note', 'Notes']] },

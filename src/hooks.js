@@ -38,7 +38,21 @@ export function useStore() {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l) }, () => state)
 }
 
-function readHash() { return window.location.hash.replace(/^#/, '') || '/chat' }
+function readHash() { return window.location.hash.replace(/^#/, '') || '/accounts' }
+
+// The pages visited in this tab, so the Back button can go back inside Certis (and never off the site).
+let trail = typeof window !== 'undefined' ? [readHash()] : []
+const trailL = new Set()
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', () => {
+    const h = readHash()
+    if (h === trail[trail.length - 1]) return
+    if (h === trail[trail.length - 2]) trail = trail.slice(0, -1)
+    else trail = [...trail, h].slice(-50)
+    trailL.forEach((l) => l())
+  })
+}
+export const useTrail = () => useSyncExternalStore((l) => { trailL.add(l); return () => trailL.delete(l) }, () => trail)
 
 export function useRoute() {
   const [route, setRoute] = useState(readHash)

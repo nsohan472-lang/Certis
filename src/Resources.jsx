@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { dispatch, go, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
+import { HeroArt } from './Flair.jsx'
 import { Modal } from './Accounts.jsx'
 import { formatINR, uid } from './lib/store.js'
 import { ALLOCATIONS, INDUSTRIES, LEVELS, MARGIN_TARGET, RATE, ROLES, STATUS, planFor, projectSummary, resOf, rowCost, startOfDay, suggestions, teamView } from './lib/resources.js'
@@ -66,7 +67,8 @@ export function ResourcesPage() {
         <a className="btn btn-primary btn-sm" href="#/resources/new"><Icon name="plus" size={12} /> New project</a>
       </header>
       <div className="pad rs-page">
-        <section className="cy-hero">
+        <section className="cy-hero fl-hero" style={{ '--hc': '#c2410c' }}>
+          <HeroArt art="puzzle" />
           <h2 className="cy-title">{headline}</h2>
           <p className="muted">Add a client and its project, then the people it needs. Certis suggests who has the right role, skills and free time, and warns you before anyone is double-booked.</p>
           <div className="kpis">
