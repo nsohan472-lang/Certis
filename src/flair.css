@@ -71,13 +71,13 @@ a.ph-stat:hover, .ph-stat:hover { transform: translateY(-2px); box-shadow: 0 10p
 .back-btn:hover { background: var(--accent-soft); transform: translateX(-2px); box-shadow: 0 4px 12px rgba(43,47,119,.14); }
 .back-btn:hover .icon { transform: translateX(-2px); }
 .back-btn .icon { transition: transform .15s ease; }
-.main.has-back > .page > .topbar:first-child { padding-left: 86px; }
+.main.has-back:not(.has-sec) > .page > .topbar:first-child { padding-left: 86px; }
 @media (max-width: 900px) {
   .back-btn { top: calc(52px + env(safe-area-inset-top) + 4px); width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; box-sizing: border-box; }
   .back-btn span { display: none; }
   .main > .back-btn { flex: none; height: 40px; min-height: 40px; }
   .back-btn::after { content: ''; position: absolute; inset: -4px; }
-  .main.has-back > .page > .topbar:first-child { padding-left: 56px; min-height: 48px; }
+  .main.has-back:not(.has-sec) > .page > .topbar:first-child { padding-left: 56px; min-height: 48px; }
 }
 
 /* ---------- Companies / People ---------- */
@@ -360,3 +360,36 @@ a.ph-stat:hover, .ph-stat:hover { transform: translateY(-2px); box-shadow: 0 10p
 .ask-fab-dot { position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: #e11d48; border: 2px solid #fff; --pc: #e11d48; animation: fl-pulse 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ask-fab-dot, .ask-tour { animation: none; } }
 .sample-csv { font-size: 12px; align-self: center; white-space: nowrap; } @media (max-width: 640px) { .sample-csv { display: none; } }
+
+/* ---------- section tabs (the pages of the sidebar group you are in) ---------- */
+.main.has-sec > .page { flex: 1 1 auto; min-height: 0; height: auto; }
+.sec-tabs { flex: none; display: flex; align-items: center; gap: 4px; min-height: 42px; padding: 6px 16px; overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--line); background: linear-gradient(90deg, color-mix(in srgb, var(--gc) 7%, #fff), #fff 55%); animation: fl-fade .3s ease backwards; }
+.sec-tabs::-webkit-scrollbar { display: none; }
+.main.has-back > .sec-tabs { padding-left: 86px; }
+.sec-label { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--gc); }
+.sec-sep { flex: none; width: 1px; height: 18px; margin: 0 6px; background: var(--line-2); }
+.sec-tab { display: inline-flex; align-items: center; gap: 7px; flex: none; padding: 5px 11px 5px 6px; border-radius: 999px; font-size: 13px; font-weight: 550; color: #3f4254; text-decoration: none;
+  border: 1px solid transparent; transition: background .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.sec-ico { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); transition: background .15s ease, color .15s ease; }
+.sec-tab:hover { background: color-mix(in srgb, var(--c) 8%, #fff); border-color: color-mix(in srgb, var(--c) 22%, transparent); transform: translateY(-1px); }
+.sec-tab.on { color: #fff; background: var(--c); box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 32%, transparent); }
+.sec-tab.on .sec-ico { color: var(--c); background: #fff; }
+.sec-tab:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+/* the page's own top bar sits right under the tabs */
+.main.has-sec > .page > .topbar:first-child { border-top: 0; }
+/* sidebar group headers are links to their section */
+a.nav-group-btn { text-decoration: none; }
+.nav-group-btn.current { color: var(--text); }
+.nav-group-btn.current .nav-ico { background: var(--c); color: #fff; }
+@media (max-width: 900px) {
+  .sec-tabs { min-height: 48px; padding: 4px 12px; }
+  .main.has-back > .sec-tabs { padding-left: 56px; }
+  .sec-label { display: none; }
+  .sec-sep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sec-tabs { animation: none; } .sec-tab:hover { transform: none; } }
+@media (forced-colors: active) { .sec-tab.on { border: 2px solid CanvasText; } }
+.main > .sec-tabs { flex: none; height: auto; }
+.main.has-sec > .back-btn { top: 10px; }
+@media (max-width: 900px) { .main.has-sec > .back-btn { top: calc(52px + env(safe-area-inset-top) + 4px); } }

@@ -18,7 +18,7 @@ import { REPORT_PAGES } from './Reports.jsx'
 import { CelebrationWatcher, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
-import { AskCertis, MsgButton, NAV_GROUPS, NotifButton, colorFor, openNavFor, toggleGroup, useOpenGroups } from './Nav.jsx'
+import { AskCertis, MsgButton, NAV_GROUPS, NotifButton, SectionTabs, colorFor, groupFor, navPathOf } from './Nav.jsx'
 import { Tour, useNavTip, useTour } from './Guide.jsx'
 import { BackButton, useBack } from './Flair.jsx'
 import './flair.css'
@@ -62,8 +62,9 @@ export default function App() {
   return (
     <div className="shell">
       <Sidebar section={section || 'accounts'} id={id} />
-      <main className={`main${back ? ' has-back' : ''}`}>
+      <main className={`main${back ? ' has-back' : ''}${groupFor(route) ? ' has-sec' : ''}`}>
         <MobileBar />
+        <SectionTabs route={route} />
         {back && <BackButton onBack={back} />}
         {page}
       </main>
@@ -186,19 +187,18 @@ function Item({ tip, to, icon, label, active, badge, extra, color }) {
   )
 }
 
-// One collapsible menu group. Its items stay out of the way until you open it; the group holding the
-// page you are on opens by itself.
+// One menu group. Its header opens the section's first page; only the group holding the page you
+// are on shows its items.
 function NavGroup({ g, open, children, extra }) {
-  const panelId = `nav-${g.id}`
   return (
     <div className={`nav-group${open ? ' open' : ''}`}>
-      <button type="button" className="nav-item nav-group-btn" style={{ '--c': g.color }} aria-expanded={open} aria-controls={panelId} onClick={() => toggleGroup(g.id)}>
+      <a href={`#${g.items[0][0]}`} className={`nav-item nav-group-btn${open ? ' current' : ''}`} style={{ '--c': g.color }} aria-current={open ? 'true' : undefined} data-group={g.id}>
         <span className="nav-ico" aria-hidden="true"><Icon name={g.icon} size={14} /></span>
         <span className="grow">{g.label}</span>
         {!open && extra}
         <Icon name="chevron" size={12} className="nav-chev" />
-      </button>
-      {open && <div id={panelId} className="nav-group-items">{children}</div>}
+      </a>
+      {open && <div className="nav-group-items">{children}</div>}
     </div>
   )
 }
@@ -213,16 +213,14 @@ function Sidebar({ section, id }) {
   const [collapsed, setCollapsed] = useState(false)
   const menuRef = useClickOutside(() => setMenu(false))
   const tip = useNavTip()
-  const groupsOpen = useOpenGroups()
   const live = state.meetings.find((m) => m.start <= now && now - m.start < 60 * 60 * 1000)
   const initials = state.user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
   const narrow = useNarrow()
   const drawer = useDrawer()
   const tourOpen = useTour().open
   const navRef = useRef(null)
-  const path = section === 'dashboards' && id === 'cycles' ? '/dashboards/cycles' : section === 'contacts' || section === 'people' ? '/accounts' : `/${section}`
-  // Open the group that holds the page you are on.
-  useEffect(() => { openNavFor(path) }, [path])
+  const path = navPathOf(`/${section}/${id || ''}`)
+  const currentGroup = groupFor(path)?.id
   // Phones and tablets: the menu closes after you pick a page (unless the tour is showing it),
   // closes on Escape, and takes focus when it opens.
   useEffect(() => { if (!tourOpen) setDrawer(false) }, [section, id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -285,7 +283,7 @@ function Sidebar({ section, id }) {
         </a>
       )}
       {NAV_GROUPS.map((g) => (
-        <NavGroup key={g.id} g={g} open={!!groupsOpen[g.id]}
+        <NavGroup key={g.id} g={g} open={g.id === currentGroup}
           extra={<span className="count" aria-hidden="true">{g.items.length}</span>}>
           {g.items.map(([p, ic, label]) => (
             <Item key={p} tip={tip} to={p} icon={ic} label={label} active={active(p)} />

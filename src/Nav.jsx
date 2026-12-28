@@ -31,21 +31,41 @@ export const NAV_GROUPS = [
 ]
 export const groupOf = (path) => NAV_GROUPS.find((g) => g.items.some(([p]) => p === path))?.id
 
-// ---------- which groups are open (remembered in this browser) ----------
-const GKEY = 'certis-nav-groups'
-const DEFAULT_OPEN = { records: true, insights: false, enable: false, work: false }
-let openGroups = (() => { try { return { ...DEFAULT_OPEN, ...JSON.parse(localStorage.getItem(GKEY) || '{}') } } catch { return { ...DEFAULT_OPEN } } })()
-const gl = new Set()
-function setGroups(next) {
-  openGroups = next
-  try { localStorage.setItem(GKEY, JSON.stringify(next)) } catch { /* private mode */ }
-  gl.forEach((l) => l())
+// ---------- where a route sits in the menu ----------
+// Any route maps to one sidebar item; its group is the one that is open.
+export function navPathOf(route) {
+  const [, section = 'accounts', id] = route.split('/')
+  if (section === 'accounts' || section === 'contacts' || section === 'people' || !section) return '/accounts'
+  if (section === 'dashboards') return id === 'cycles' ? '/dashboards/cycles' : '/dashboards'
+  return `/${section}`
 }
-export const useOpenGroups = () => useSyncExternalStore((l) => { gl.add(l); return () => gl.delete(l) }, () => openGroups)
-export const toggleGroup = (id) => setGroups({ ...openGroups, [id]: !openGroups[id] })
-export function openNavFor(path) {
-  const g = groupOf(path)
-  if (g && !openGroups[g]) setGroups({ ...openGroups, [g]: true })
+export const groupFor = (route) => NAV_GROUPS.find((g) => g.items.some(([p]) => p === navPathOf(route))) || null
+// Kept for the tour: the group of the page it opens is now open by itself.
+export function openNavFor() {}
+
+// ---------- the section tabs along the top of a page ----------
+export function SectionTabs({ route }) {
+  const g = groupFor(route)
+  const here = navPathOf(route)
+  const ref = useRef(null)
+  // On a narrow screen the strip scrolls: keep the page you are on in view.
+  useEffect(() => {
+    const on = ref.current?.querySelector('.sec-tab.on')
+    const strip = ref.current
+    if (on && strip && strip.scrollWidth > strip.clientWidth) strip.scrollTo({ left: Math.max(0, on.offsetLeft - 64), behavior: 'auto' })
+  }, [here])
+  if (!g) return null
+  return (
+    <nav ref={ref} className="sec-tabs" aria-label={`${g.label} pages`} style={{ '--gc': g.color }}>
+      <span className="sec-label"><Icon name={g.icon} size={13} /> {g.label}</span>
+      <span className="sec-sep" aria-hidden="true" />
+      {g.items.map(([p, ic, label]) => (
+        <a key={p} href={`#${p}`} className={`sec-tab${p === here ? ' on' : ''}`} style={{ '--c': colorFor(p) }} aria-current={p === here ? 'page' : undefined}>
+          <span className="sec-ico" aria-hidden="true"><Icon name={ic} size={12} /></span>{label}
+        </a>
+      ))}
+    </nav>
+  )
 }
 
 // A coloured icon tile used by menu items and buttons.
