@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { dismissToast, dispatch, go, openPerson, useClickOutside, useNow, useRoute, useStore, useToasts } from './hooks.js'
 import { Icon, Logo } from './icons.jsx'
 import { search } from './lib/store.js'
@@ -21,7 +21,8 @@ import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_PAGES } from './Reports.jsx'
 import { CelebrationWatcher, CertisBuddy, MascotLayer, MascotStill } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
-import { GuidePage, Tour, TourPrompt, startTour, useNavTip } from './Guide.jsx'
+import { setDrawer, useDrawer, useNarrow } from './mobile.js'
+import { GuidePage, Tour, TourPrompt, startTour, useNavTip, useTour } from './Guide.jsx'
 
 export default function App() {
   const state = useStore()
@@ -60,7 +61,10 @@ export default function App() {
   return (
     <div className="shell">
       <Sidebar section={section || 'chat'} id={id} />
-      <main className="main">{page}</main>
+      <main className="main">
+        <MobileBar />
+        {page}
+      </main>
       <PersonOverlay />
       <Tour />
       <OutreachRunner />
@@ -108,6 +112,7 @@ function Login() {
   return (
     <div className="login">
       <div className="login-card">
+        <img className="login-mascot-sm" src="/mascot/certis.png" alt="" />
         <div className="login-brand"><Logo size={40} /><span className="login-word">Certis</span></div>
         <h1>Welcome to Certis</h1>
         <p className="muted">Sign up or log in to continue</p>
@@ -189,8 +194,24 @@ function Sidebar({ section, id }) {
   const unread = state.notifications.filter((n) => !n.read).length
   const live = state.meetings.find((m) => m.start <= now && now - m.start < 60 * 60 * 1000)
   const initials = state.user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+  const narrow = useNarrow()
+  const drawer = useDrawer()
+  const tourOpen = useTour().open
+  const navRef = useRef(null)
+  // Phones and tablets: the menu closes after you pick a page (unless the tour is showing it),
+  // closes on Escape, and takes focus when it opens.
+  useEffect(() => { if (!tourOpen) setDrawer(false) }, [section, id]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!narrow || !drawer) return
+    const k = (e) => { if (e.key === 'Escape' && !tourOpen) { setDrawer(false); document.querySelector('.m-menu-btn')?.focus() } }
+    window.addEventListener('keydown', k)
+    if (!tourOpen) navRef.current?.querySelector('a, button')?.focus()
+    return () => window.removeEventListener('keydown', k)
+  }, [narrow, drawer, tourOpen])
+  useEffect(() => { if (!narrow) setDrawer(false) }, [narrow])
+  const drawerProps = narrow ? { id: 'main-nav', ref: navRef, inert: !drawer, 'data-open': drawer ? 'true' : 'false' } : { id: 'main-nav' }
 
-  if (collapsed) {
+  if (collapsed && !narrow) {
     return (
       <nav className="sidebar collapsed" aria-label="Main">
         <button className="icon-btn" onClick={() => setCollapsed(false)} aria-label="Expand sidebar"><Icon name="collapse" className="flip" /></button>
@@ -209,15 +230,19 @@ function Sidebar({ section, id }) {
   const priv = state.groups.filter((g) => g.visibility === 'private')
 
   return (
-    <nav className="sidebar" aria-label="Main">
-      <div className="brand"><Logo size={20} /> <span className="brand-name">Certis</span> <BetaBadge /></div>
+    <>
+    {narrow && drawer && <button type="button" className="m-scrim" aria-label="Close menu" tabIndex={-1} onClick={() => setDrawer(false)} />}
+    <nav className={`sidebar${narrow ? ' drawer' : ''}`} aria-label="Main" {...drawerProps}>
+      <div className="brand"><Logo size={20} /> <span className="brand-name">Certis</span> <BetaBadge />
+        {narrow && <button type="button" className="icon-btn m-close" aria-label="Close menu" onClick={() => { setDrawer(false); document.querySelector('.m-menu-btn')?.focus() }}><Icon name="x" /></button>}
+      </div>
       <div className="side-top" ref={menuRef}>
         <button className="user-btn" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>
           <span className="avatar">{initials}</span> {state.user.name}
         </button>
         <div className="row">
           <CreateMenu />
-          <button className="icon-btn" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar"><Icon name="collapse" /></button>
+          {!narrow && <button className="icon-btn" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar"><Icon name="collapse" /></button>}
         </div>
         {menu && (
           <div className="menu user-menu" role="menu">
@@ -293,6 +318,29 @@ function Sidebar({ section, id }) {
       {invite && <InviteModal onClose={() => setInvite(false)} />}
       {tip.node}
     </nav>
+    </>
+  )
+}
+
+// The top bar on phones and tablets: menu button, logo, notifications and Certis.
+function MobileBar() {
+  const narrow = useNarrow()
+  const drawer = useDrawer()
+  const state = useStore()
+  if (!narrow) return null
+  const unread = state.notifications.filter((n) => !n.read).length
+  return (
+    <header className="m-bar">
+      <button type="button" className="icon-btn m-menu-btn" aria-label="Open menu" aria-expanded={drawer} aria-controls="main-nav" onClick={() => setDrawer(true)}>
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+      </button>
+      <a href="#/chat" className="m-brand" aria-label="Certis home"><Logo size={24} /><span>Certis</span></a>
+      <span className="m-spacer" />
+      <a href="#/notifications" className="icon-btn m-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
+        <Icon name="bell" />{unread > 0 && <span className="m-dot">{unread > 9 ? '9+' : unread}</span>}
+      </a>
+      <CertisBuddy compact />
+    </header>
   )
 }
 

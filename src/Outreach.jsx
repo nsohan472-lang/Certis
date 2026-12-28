@@ -25,7 +25,7 @@ const PLACEHOLDERS = '{first} first name, {company} company, {me} your name'
 
 function Tabs({ tab }) {
   return (
-    <nav className="row gap-sm" aria-label="Outreach views">
+    <nav className="row gap-sm or-tabs" aria-label="Outreach views">
       {[['reminders', 'Automatic reminders', '#/outreach'], ['festivals', 'Festive greetings', '#/outreach/festivals'], ['people', 'Who gets what', '#/outreach/people']].map(([k, l, href]) => (
         <a key={k} className={`tab ${tab === k ? 'active' : ''}`} aria-current={tab === k ? 'page' : undefined} href={href}>{l}</a>
       ))}

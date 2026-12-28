@@ -1,3 +1,4 @@
+import { isNarrow, setDrawer } from './mobile.js'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { go } from './hooks.js'
 import { Icon } from './icons.jsx'
@@ -116,6 +117,9 @@ export function Tour() {
 
   useLayoutEffect(() => {
     if (!open) return
+    // On phones and tablets the sidebar is a slide-out menu: open it for steps that point into it.
+    const inMenu = isNarrow() && !!s.target && !!document.querySelector(s.target)?.closest('.sidebar')
+    setDrawer(inMenu)
     const measure = () => {
       const el = s.target ? document.querySelector(s.target) : null
       if (!el || !el.getClientRects().length) { setRect(null); return }
@@ -126,13 +130,15 @@ export function Tour() {
     measure()
     const raf = requestAnimationFrame(measure)
     const t = setTimeout(measure, 150)
+    const t2 = inMenu ? setTimeout(measure, 320) : null
     window.addEventListener('resize', measure)
-    return () => { cancelAnimationFrame(raf); clearTimeout(t); window.removeEventListener('resize', measure) }
+    return () => { cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(t2); window.removeEventListener('resize', measure) }
   }, [open, step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (open) cardRef.current?.querySelector('[data-primary]')?.focus()
   }, [open, step])
+  useEffect(() => { if (!open) setDrawer(false) }, [open])
 
   if (!open) return null
   const next = () => (last ? closeTour() : setStep(step + 1))
@@ -149,10 +155,15 @@ export function Tour() {
     }
   }
   const CARD_W = 340
-  const style = rect ? {
+  // Phones and tablets: the card sits along the bottom (or the top, when the highlighted item is low
+  // on the screen), full width, so it never covers the item or runs off the screen.
+  const narrowStyle = rect && isNarrow()
+    ? (rect.top + rect.height / 2 > window.innerHeight / 2 ? { left: 12, right: 12, width: 'auto', top: 12 } : { left: 12, right: 12, width: 'auto', bottom: 12 })
+    : null
+  const style = narrowStyle || (rect ? {
     left: Math.min(rect.left + rect.width + 14, window.innerWidth - CARD_W - 12),
     top: Math.max(12, Math.min(rect.top - 12, window.innerHeight - 380)),
-  } : undefined
+  } : undefined)
 
   return (
     <div className="tour-layer" onKeyDown={onKeyDown}>
