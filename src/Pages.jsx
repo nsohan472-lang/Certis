@@ -5,8 +5,6 @@ import { STAGES, formatINR, relTime } from './lib/store.js'
 import { RecordModal } from './RecordModal.jsx'
 import { TaskRow } from './AccountDetail.jsx'
 import { contactCompany } from './lib/people.js'
-import { PlanResources } from './Resources.jsx'
-import { planFor } from './lib/resources.js'
 import { MascotStill, celebrate, setMascotEnabled, useMascotEnabled } from './Mascot.jsx'
 import { PageHero, ViewSwitch, shortINR } from './Flair.jsx'
 import { OppsHero } from './Accounts.jsx'
@@ -76,12 +74,10 @@ export function OpportunitiesPage() {
                       onChange={(e) => {
                         const v = e.target.value
                         dispatch({ type: 'updateRecord', kind: 'opportunity', id: o.id, patch: { stage: v }, logText: `moved "${o.name}" to ${v}` })
-                        const plan = v === 'Won' ? planFor(state, { ...o, stage: v }) : null
-                        toast(`${o.name}: ${v}`, plan ? { label: plan.label, onClick: () => go(plan.href.slice(1)) } : undefined)
+                        toast(`${o.name}: ${v}`)
                       }}>
                       {STAGES.map((s) => <option key={s}>{s}</option>)}
                     </select>
-                    <PlanResources opp={o} className="btn btn-sm btn-ghost" />
                   </td>
                   <td><span className="opp-val">{formatINR(o.value)}</span><span className="opp-meter" aria-hidden="true"><span style={{ width: `${Math.round((o.value / maxV) * 100)}%` }} /></span></td><td>{relTime(o.lastInteraction, now)}</td>
                 </tr>
@@ -248,32 +244,13 @@ export function SettingsPage() {
   )
 }
 
-export function DeletedPage() {
-  const state = useStore()
-  const now = useNow()
-  return (
-    <div className="page">
-      <PageHead icon="trash" title="Deleted items" />
-      <div className="pad">
-        {state.deleted.length ? state.deleted.map((d) => (
-          <div key={d.record.id} className="list-row">
-            <span className="pill">{d.kind}</span> <span className="grow">{d.record.emoji ? `${d.record.emoji} ` : ''}{d.record.name || d.record.title}{d.reason && <span className="muted"> · {d.reason}</span>}</span>
-            <span className="muted">deleted {relTime(d.at, now)}</span>
-            <button className="btn btn-sm" onClick={() => { dispatch({ type: 'restoreRecord', id: d.record.id }); toast(`Restored ${d.record.name || d.record.title}`) }}>Restore</button>
-          </div>
-        )) : <p className="muted">Nothing has been deleted</p>}
-      </div>
-    </div>
-  )
-}
-
 function MascotSetting() {
   const on = useMascotEnabled()
   return (
     <div className="mascot-setting">
       <MascotStill className="mascot-setting-img" />
       <div className="grow">
-        <label className="check-row"><input type="checkbox" checked={on} onChange={(e) => { setMascotEnabled(e.target.checked); toast(e.target.checked ? 'Certis will celebrate your wins' : 'Certis will stay quiet') }} /> Show Certis when I win a deal or confirm a project team</label>
+        <label className="check-row"><input type="checkbox" checked={on} onChange={(e) => { setMascotEnabled(e.target.checked); toast(e.target.checked ? 'Certis will celebrate your wins' : 'Certis will stay quiet') }} /> Show Certis when I win a deal</label>
         <button className="btn btn-sm" type="button" onClick={() => celebrate({ key: 'preview', kind: 'won', title: 'Deal won!', body: 'This is how Certis cheers when you close a deal.', force: true })}>Show me</button>
       </div>
     </div>

@@ -21,12 +21,11 @@ test('Certis celebrates a deal moving to Won, once, and not other stage moves', 
   assert.deepEqual(winsBetween(demo, lost), [])
 })
 
-test('a confirmed team is a win; a requested team, sign-in and reset are not', () => {
+test('only a won deal is a win: a confirmed team, sign-in and reset are not', () => {
   const s = seeded()
   const req = act(s, { type: 'setProjectStatus', id: 'prj_sgm', status: 'requested' })
-  assert.deepEqual(winsBetween(s, req), [])
   const conf = act(req, { type: 'setProjectStatus', id: 'prj_sgm', status: 'confirmed' })
-  assert.deepEqual(winsBetween(req, conf).map((w) => w.key), ['team:prj_sgm'])
+  assert.deepEqual(winsBetween(req, conf), [], 'resourcing was removed, so a confirmed team is not a win')
   assert.deepEqual(winsBetween({ ...s, user: null }, s), [], 'signing in is not a win')
   assert.deepEqual(winsBetween(conf, act(conf, { type: 'reset' })), [], 'resetting demo data is not a win')
 })

@@ -6,12 +6,12 @@ export const NAV_HINTS = {
   '/messages': 'Customer emails and WhatsApp messages the assistant drafted. Nothing is sent until you approve it here. Approved messages with a send time wait under Scheduled.',
   '/outreach': 'Automatic reminder emails to clients (meetings, quiet deals, proposals, check-ins) and festive greetings for Indian and international festivals. Certis drafts them; you approve each one in Messages.',
   '/stories': 'Replay a client’s journey as a storyboard: every email, chat, call, meeting and stage change in order, with the warning signs and how it ended.',
-  '/dashboards': 'Key reports: lead sources, closures by source, the sales leaderboard, funnel and forecast, win and loss, sales cycles, and a private sales-cost report. Plus your pipeline and this week’s activity.',
-  '/dashboards/cycles': 'How long deals take to close in each industry, stage by stage. Estimate a close date and see which open deals are running long.',
-  '/resources': 'Plan the people a client project needs: add the client and project, list the roles, and assign employees who are free. Shows cost against the deal and any double booking.',
+  '/dashboards': 'Your reports in one place: lead sources, closures by source, the leaderboard, funnel and forecast, win and loss, sales cycles, and a private sales-cost report. Pick one from the list on the left.',
   '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company if needed) from any of them.',
   '/tasks': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings. The assistant can turn meeting notes into tasks.',
   '/meetings': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings.',
+  '/settings': 'Settings: your name, the Certis mascot and the demo data.',
+  '/logout': 'Log out of Certis.',
   '/chat': 'The full chat view. Start a conversation with the assistant. Ask about your pipeline, or have it draft messages and update records.',
 }
 
@@ -45,7 +45,6 @@ export const TOUR_STEPS = [
     steps: [
       'Click Discovery, Demo, Proposal, Negotiation, Won or Lost. Click again, or “Show all stages”, to clear it.',
       'Change a deal’s stage in its row. Move one to Won for a small celebration.',
-      'On a won deal, “Plan resources” starts staffing the project.',
     ],
   },
   {
@@ -58,28 +57,19 @@ export const TOUR_STEPS = [
   },
   {
     id: 'dashboards', target: '[data-nav="/dashboards"]', route: '/dashboards', title: 'Check the numbers',
-    what: 'Insights starts with Dashboards: key reports with filters, a chart or table view, and export.',
+    what: 'Insights starts with Dashboards. Pick a report from the list on the left.',
     steps: [
-      'Pick a report card: lead sources, closures, leaderboard, funnel, win and loss.',
-      'The Leaderboard puts the top three on a podium.',
-      'Sales cost is private: ask for access with a reason.',
+      'Each report has one filter row: pick the period, or press “+ Add filter”.',
+      'Sales cycles is in the same list. Sales cost is private: ask for access with a reason.',
+      'Case story, also under Insights, replays a client’s journey scene by scene.',
     ],
   },
   {
     id: 'cycles', target: '.cy-race-btn', route: '/dashboards/cycles', title: 'Race the industries',
-    what: 'Sales cycles shows how long deals take to close in each industry, stage by stage.',
+    what: 'In Dashboards, Sales cycles shows how long deals take to close in each industry, stage by stage.',
     steps: [
       'Press “Race the industries” to watch the bars fill day by day, with medals for the fastest.',
       'Select an industry to see its detail, or estimate a close date for a new deal.',
-    ],
-  },
-  {
-    id: 'resources', target: '[data-nav="/resources"]', route: '/resources', title: 'Plan your team',
-    what: 'Enablement holds Resourcing: plan the people a client project needs.',
-    steps: [
-      'Add the client and project, list the roles, and assign people who are free.',
-      'It checks the team’s cost against the deal and flags double bookings.',
-      'Case story, under Insights, replays a client’s journey scene by scene.',
     ],
   },
   {

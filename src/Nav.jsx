@@ -15,17 +15,15 @@ import { dismissTourPrompt, startTour, useTour } from './Guide.jsx'
 export const NAV_COLOR = {
   '/notifications': '#b45309', '/messages': '#0f766e', '/outreach': '#0284c7',
   '/accounts': '#2563eb', '/opportunities': '#059669', '/contacts': '#7c3aed',
-  '/dashboards': '#4f46e5', '/dashboards/cycles': '#0891b2', '/stories': '#c026d3',
-  '/resources': '#c2410c',
+  '/dashboards': '#4f46e5', '/stories': '#c026d3',
   '/tasks': '#16a34a', '/meetings': '#0369a1',
-  '/chat': '#2b2f77', '/settings': '#52525b', '/deleted': '#b42318',
+  '/chat': '#2b2f77', '/settings': '#52525b',
 }
 export const colorFor = (path) => NAV_COLOR[path] || '#4f46e5'
 
 // The menu groups. Each item: [path, icon, label].
 export const NAV_GROUPS = [
-  { id: 'insights', label: 'Insights', icon: 'chart', color: '#7c3aed', items: [['/dashboards', 'chart', 'Dashboards'], ['/dashboards/cycles', 'clock', 'Sales cycles'], ['/stories', 'film', 'Case story']] },
-  { id: 'enable', label: 'Enablement', icon: 'spark', color: '#0d9488', items: [['/resources', 'briefcase', 'Resourcing']] },
+  { id: 'insights', label: 'Insights', icon: 'chart', color: '#7c3aed', items: [['/dashboards', 'chart', 'Dashboards'], ['/stories', 'film', 'Case story']] },
   { id: 'work', label: 'My work', icon: 'check', color: '#b45309', items: [['/tasks', 'check', 'Tasks & meetings'], ['/outreach', 'mail', 'Outreach']] },
 ]
 export const groupOf = (path) => NAV_GROUPS.find((g) => g.items.some(([p]) => p === path))?.id
@@ -33,10 +31,10 @@ export const groupOf = (path) => NAV_GROUPS.find((g) => g.items.some(([p]) => p 
 // ---------- where a route sits in the menu ----------
 // Any route maps to one sidebar item; its group is the one that is open.
 export function navPathOf(route) {
-  const [, section = 'accounts', id] = route.split('/')
+  const [, section = 'accounts'] = route.split('/')
   if (section === 'accounts' || section === 'contacts' || section === 'people' || section === 'opportunities' || !section) return '/opportunities'
   if (section === 'meetings' || section === 'tasks') return '/tasks'
-  if (section === 'dashboards') return id === 'cycles' ? '/dashboards/cycles' : '/dashboards'
+  if (section === 'dashboards') return '/dashboards'
   return `/${section}`
 }
 export const groupFor = (route) => NAV_GROUPS.find((g) => g.items.some(([p]) => p === navPathOf(route))) || null

@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { dispatch, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
-import { HeroArt } from './Flair.jsx'
 import { Modal } from './Accounts.jsx'
-import { DashTabs } from './Cycles.jsx'
+import { FilterRow, ReportFrame, StatCards } from './ReportFrame.jsx'
 import { formatINR } from './lib/store.js'
 import { DOMAINS, DOMAIN_LABEL } from './lib/cycles.js'
 import {
@@ -41,54 +40,22 @@ function useLeads() {
   return { leads: useMemo(() => allLeads(state, now), [state, minute]), now, state }
 }
 
-function FiltersBar({ show = ['period', 'source', 'domain', 'team', 'rep', 'size'], periodLabel = 'Came in', periods = PERIODS }) {
+function FiltersBar({ show = ['period', 'source', 'domain', 'team', 'rep', 'size'], periodLabel = 'Came in', periods = PERIODS, children }) {
   const f = useFilters()
   const reps = REPS.filter((r) => f.team === 'all' || r.team === f.team)
-  const n = activeFilterCount(f)
-  return (
-    <div className="story-filters rp-filters" role="search" aria-label="Report filters">
-      {show.includes('period') && (
-        <label className="rp-f"><span className="muted">{periodLabel}</span>
-          <select className="inline-select" value={f.period} onChange={(e) => setFilters({ period: e.target.value })}>{periods.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select>
-        </label>
-      )}
-      {show.includes('source') && (
-        <label className="rp-f"><span className="muted">Source</span>
-          <select className="inline-select" value={f.source} onChange={(e) => setFilters({ source: e.target.value })}><option value="all">All sources</option>{SOURCES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}<option value="unknown">Not recorded</option></select>
-        </label>
-      )}
-      {show.includes('domain') && (
-        <label className="rp-f"><span className="muted">Industry</span>
-          <select className="inline-select" value={f.domain} onChange={(e) => setFilters({ domain: e.target.value })}><option value="all">All industries</option>{DOMAINS.map((d) => <option key={d.key} value={d.key}>{d.label}</option>)}</select>
-        </label>
-      )}
-      {show.includes('size') && (
-        <label className="rp-f"><span className="muted">Company size</span>
-          <select className="inline-select" value={f.size} onChange={(e) => setFilters({ size: e.target.value })}><option value="all">All sizes</option>{SIZES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select>
-        </label>
-      )}
-      {show.includes('team') && (
-        <label className="rp-f"><span className="muted">Team</span>
-          <select className="inline-select" value={f.team} onChange={(e) => setFilters({ team: e.target.value, rep: 'all' })}><option value="all">All teams</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</select>
-        </label>
-      )}
-      {show.includes('rep') && (
-        <label className="rp-f"><span className="muted">Salesperson</span>
-          <select className="inline-select" value={f.rep} onChange={(e) => setFilters({ rep: e.target.value })}><option value="all">Everyone</option>{reps.map((r) => <option key={r.id} value={r.id}>{r.name}{r.you ? ' (you)' : ''}</option>)}</select>
-        </label>
-      )}
-      {n > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setFilters({ ...DEFAULT_FILTERS, period: f.period })}>Clear {plural(n, 'filter')}</button>}
-    </div>
-  )
+  const extra = [
+    show.includes('source') && { key: 'source', label: 'Source', value: f.source, all: 'all', options: [['all', 'All sources'], ...SOURCES.map((x) => [x.key, x.label]), ['unknown', 'Not recorded']], onChange: (v) => setFilters({ source: v }) },
+    show.includes('domain') && { key: 'domain', label: 'Industry', value: f.domain, all: 'all', options: [['all', 'All industries'], ...DOMAINS.map((d) => [d.key, d.label])], onChange: (v) => setFilters({ domain: v }) },
+    show.includes('size') && { key: 'size', label: 'Company size', value: f.size, all: 'all', options: [['all', 'All sizes'], ...SIZES.map((x) => [x.key, x.label])], onChange: (v) => setFilters({ size: v }) },
+    show.includes('team') && { key: 'team', label: 'Team', value: f.team, all: 'all', options: [['all', 'All teams'], ...TEAMS.map((t) => [t, t])], onChange: (v) => setFilters({ team: v, rep: 'all' }) },
+    show.includes('rep') && { key: 'rep', label: 'Salesperson', value: f.rep, all: 'all', options: [['all', 'Everyone'], ...reps.map((r) => [r.id, `${r.name}${r.you ? ' (you)' : ''}`])], onChange: (v) => setFilters({ rep: v }) },
+  ].filter(Boolean)
+  const period = show.includes('period') ? { label: periodLabel, value: f.period, options: periods.map((x) => [x.key, `${periodLabel}: ${x.label.toLowerCase()}`]), onChange: (v) => setFilters({ period: v }) } : null
+  return <FilterRow period={period} extra={extra} onClear={() => setFilters({ ...DEFAULT_FILTERS, period: f.period })}>{children}</FilterRow>
 }
 
-function Page({ active, children, actions }) {
-  return (
-    <div className="page">
-      <header className="topbar"><div className="row gap rp-top"><Icon name="chart" /> <h1 className="title-sm">Dashboards</h1><DashTabs active={active} /></div>{actions}</header>
-      {children}
-    </div>
-  )
+function Page({ active, title, sub, actions, filters, children }) {
+  return <ReportFrame active={active} title={title} sub={sub} actions={actions} filters={filters}>{children}</ReportFrame>
 }
 
 function Panel({ title, sub, children, table, id, actions }) {
@@ -114,9 +81,7 @@ function Legend({ items }) {
   return <ul className="cy-legend" aria-label="Legend">{items.map(([label, color]) => <li key={label}><span className="sw" style={{ background: color }} /> {label}</li>)}</ul>
 }
 
-function Kpis({ items }) {
-  return <div className="kpis rp-kpis">{items.map(([label, value, hint]) => <div key={label} className="kpi"><span className="muted">{label}</span><strong>{value}</strong>{hint && <span className="muted fine-inline">{hint}</span>}</div>)}</div>
-}
+const Kpis = StatCards
 
 // Horizontal bars: one row per item, optional stacked segments, figures beside every bar.
 function HBars({ rows, max, onSelect, selectLabel = 'Show the leads' }) {
@@ -269,34 +234,23 @@ export function LeadSourcesPage() {
     </table>
   )
   return (
-    <Page active="sources" actions={<button className="btn btn-sm" onClick={exportRows} disabled={!created.length}><Icon name="upload" size={12} /> Export CSV</button>}>
-      <FiltersBar />
-      <div className="pad rp-page">
-        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
-          <HeroArt art="chart" />
-          <h2 className="cy-title">{sourceHeadline(rows)}</h2>
-          <p className="muted">Where leads come from, how many qualify and close, how fast, and what each channel costs. Leads are counted by the date they came in. {SAMPLE_NOTE}</p>
+    <Page active="sources" title="Lead sources" sub={sourceHeadline(rows)} filters={<FiltersBar />} actions={<button className="btn btn-sm" onClick={exportRows} disabled={!created.length}><Icon name="upload" size={12} /> Export CSV</button>}>
+      <div className="rp-page">
           <Kpis items={[
-            ['Leads', created.length],
-            ['Qualified', pct(created.filter((l) => l.outcome !== 'disqualified' && l.outcome !== 'new').length / Math.max(1, created.filter((l) => l.outcome !== 'new').length))],
+            ['Leads', created.length, `${pct(created.filter((l) => l.outcome !== 'disqualified' && l.outcome !== 'new').length / Math.max(1, created.filter((l) => l.outcome !== 'new').length))} qualified`],
             ['Won', won.length, `${pct(winRate(created))} of closed deals`],
             ['Revenue won', lakh(won.reduce((a, l) => a + l.value, 0))],
-            ['Cost per lead', created.length && spend ? formatINR(Math.round(spend / created.length)) : '—', 'Channel cost, not salaries'],
-            ['First reply', hrs(median(created.map((l) => l.firstResponseHrs))), 'Median time to first contact'],
+            ['Cost per lead', created.length && spend ? formatINR(Math.round(spend / created.length)) : '—', `First reply in ${hrs(median(created.map((l) => l.firstResponseHrs)))} (median)`],
           ]} />
-        </section>
         {created.length ? (
           <>
-            <Panel id="rp-src-chart" title="Leads by source, and what happened to them" sub="Select a source to see its leads." table={table}>
+            <Panel id="rp-src-chart" title="Leads by source" sub="What happened to them. Select a source to see its leads, or switch to Table for every figure." table={table}>
               <Legend items={[['Won', S1], ['In progress', S2], ['Lost or not qualified', S3]]} />
               <HBars rows={chartRows} onSelect={(r) => setDrill(rows.find((x) => x.key === r.key))} />
             </Panel>
-            <Panel id="rp-src-table" title="Source report" sub="Select a column to sort. Channel cost covers ads, events, tools and referral rewards for the period.">
-              <div className="table-wrap">{table}</div>
-            </Panel>
           </>
         ) : <Empty />}
-        <p className="muted rp-note">Revenue per ₹1 is revenue won divided by channel cost. Win rate is deals won out of deals won or lost. Sources with fewer than 8 closed deals are marked; treat their rates with care.</p>
+        <p className="muted rp-note">Leads are counted by the date they came in. {SAMPLE_NOTE} Revenue per ₹1 is revenue won divided by channel cost. Win rate is deals won out of deals won or lost. Sources with fewer than 8 closed deals are marked; treat their rates with care.</p>
       </div>
       {drill && <LeadsModal title={`${drill.label}: leads`} leads={created.filter((l) => l.source === drill.key)} onClose={() => setDrill(null)} />}
     </Page>
@@ -335,21 +289,15 @@ export function ClosuresPage() {
     ...rows.map((r) => [r.label, r.won, r.revenue, pct1(r.revenueShare), pct1(r.leadShare), pct1(r.winRate), r.avgDeal ?? '', r.cycle ?? '']),
   ])
   return (
-    <Page active="closures" actions={<button className="btn btn-sm" onClick={exportRows} disabled={!closed.length}><Icon name="upload" size={12} /> Export CSV</button>}>
-      <FiltersBar periodLabel="Closed in" />
-      <div className="pad rp-page">
-        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
-          <HeroArt art="trophy" />
-          <h2 className="cy-title">{closureHeadline(rows)}</h2>
-          <p className="muted">Deals won, counted by the date they closed, traced back to where each lead came from. {SAMPLE_NOTE}</p>
+    <Page active="closures" title="Closures by source" sub={closureHeadline(rows)} filters={<FiltersBar periodLabel="Closed in" />} actions={<button className="btn btn-sm" onClick={exportRows} disabled={!closed.length}><Icon name="upload" size={12} /> Export CSV</button>}>
+      <div className="rp-page">
           <Kpis items={[
-            ['Deals won', won.length], ['Revenue won', lakh(revenue)], ['Average deal', won.length ? lakh(Math.round(revenue / won.length)) : '—'],
+            ['Deals won', won.length, won.length ? `Average deal ${lakh(Math.round(revenue / won.length))}` : undefined], ['Revenue won', lakh(revenue)],
             ['Win rate', pct(winRate(closed))], ['Days to close', won.length ? `${Math.round(median(won.map((l) => l.cycleDays)))} days` : '—', 'Median, won deals'],
           ]} />
-        </section>
         {closed.length ? (
           <>
-            <Panel id="rp-cl-share" title="Share of leads compared with share of revenue won" sub="A source whose revenue bar is longer than its lead bar brings bigger or more winnable deals." table={table}>
+            <Panel id="rp-cl-share" title="Share of leads and of revenue" sub="A longer revenue bar means bigger or more winnable deals." table={table}>
               <Legend items={[['Share of leads', S1], ['Share of revenue won', S2]]} />
               <div className="rp-pairs">
                 {[...rows].sort((a, b) => b.revenueShare - a.revenueShare).map((r) => (
@@ -397,6 +345,7 @@ export function ClosuresPage() {
             </Panel>
           </>
         ) : <Empty />}
+        <p className="muted rp-note">Deals won, counted by the date they closed, traced back to where each lead came from. {SAMPLE_NOTE}</p>
       </div>
       {drill && <LeadsModal title={`${drill.label}: deals closed`} leads={closed.filter((l) => l.source === drill.key)} onClose={() => setDrill(null)} />}
     </Page>
@@ -428,18 +377,13 @@ export function LeaderboardPage() {
   const cell = (r, k) => (k === 'revenue' ? lakh(r.revenue) : k === 'won' ? r.won : k === 'winRate' ? pct(r.winRate) : k === 'response' ? hrs(r.response)
     : <><span className={r.quota != null && r.quota >= 1 ? 'rp-hit' : ''}>{pct(r.quota)}</span>{r.quota != null && r.quota >= 1 && <span className="sr-only"> (target met)</span>}</>)
   return (
-    <Page active="leaderboard">
-      <FiltersBar show={['period', 'team']} periodLabel="Period" periods={LB_PERIODS} />
-      <div className="pad rp-page">
-        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
-          <HeroArt art="trophy" />
-          <h2 className="cy-title">{top?.value == null ? `No ${m.label.toLowerCase()} recorded in the ${label}` : metric === 'response' ? `${top.rep.name} replies to new leads fastest (median ${fmt(top.value)}) in the ${label}` : `${top.rep.name} leads on ${m.label.toLowerCase()} in the ${label} (${fmt(top.value)})`}</h2>
-          <p className="muted">How the sales team is doing, one measure at a time. Arrows compare with the {label.replace('last ', 'previous ')}. {me && me.rank ? `You are number ${me.rank} of ${rows.length}.` : ''} Sample team (synthetic); your own deals in Certis count for you.</p>
-          <div className="seg rp-metrics" role="radiogroup" aria-label="Rank by">
-            {METRICS.map((x) => <button key={x.key} role="radio" aria-checked={metric === x.key} className={metric === x.key ? 'on' : ''} onClick={() => setMetric(x.key)}>{x.label}</button>)}
-          </div>
-        </section>
-        {ranked.length >= 3 && <Podium rows={ranked.slice(0, 3)} fmt={fmt} metric={m.label} />}
+    <Page active="leaderboard" title="Leaderboard"
+      sub={top?.value == null ? `No ${m.label.toLowerCase()} recorded in the ${label}` : metric === 'response' ? `${top.rep.name} replies to new leads fastest (median ${fmt(top.value)}) in the ${label}` : `${top.rep.name} leads on ${m.label.toLowerCase()} in the ${label} (${fmt(top.value)})`}
+      filters={<FiltersBar show={['period', 'team']} periodLabel="Period" periods={LB_PERIODS}>
+        <label className="chip chip-select"><Icon name="sliders" size={12} /><select aria-label="Rank by" value={metric} onChange={(e) => setMetric(e.target.value)}>{METRICS.map((x) => <option key={x.key} value={x.key}>Rank by {x.label.toLowerCase()}</option>)}</select></label>
+      </FiltersBar>}>
+      <div className="rp-page">
+        {ranked.length > 0 && <Kpis items={ranked.slice(0, 3).map((r, i) => [`${['1st', '2nd', '3rd'][i]} · ${m.label}`, fmt(r.value), `${r.rep.name}${r.rep.you ? ' (you)' : ''} · ${r.rep.team}`])} />}
         <Panel id="rp-lb" title={`Ranked by ${m.label.toLowerCase()}`} sub={metric === 'response' ? 'Lower is better: median hours from a lead coming in to the first contact.' : metric === 'quota' ? 'Revenue won against the target for the period (quarterly target, scaled to the period).' : 'Equal values share a rank.'}>
           <div className="table-wrap">
             <table className="cy-table rp-lb">
@@ -463,31 +407,9 @@ export function LeaderboardPage() {
           <div className="table-wrap"><table className="cy-table"><thead><tr><th>Team</th><th>People</th><th>Revenue won</th><th>Deals won</th><th>Target reached</th></tr></thead>
             <tbody>{teams.map((t) => <tr key={t.t}><td>{t.t}</td><td>{t.n}</td><td>{lakh(t.rev)}</td><td>{t.won}</td><td>{pct(t.quota)}</td></tr>)}</tbody></table></div>
         </Panel>
-        <p className="muted rp-note">One measure never tells the whole story: someone with fewer, larger deals can rank low on deals won and high on revenue. Small numbers swing a lot over short periods.</p>
+        <p className="muted rp-note">Arrows compare with the {label.replace('last ', 'previous ')}. {me && me.rank ? `You are number ${me.rank} of ${rows.length}. ` : ''}Sample team (synthetic); your own deals in Certis count for you. One measure never tells the whole story: someone with fewer, larger deals can rank low on deals won and high on revenue. Small numbers swing a lot over short periods.</p>
       </div>
     </Page>
-  )
-}
-
-// The top three on a podium: second, first, third, rising in turn.
-function Podium({ rows, fmt, metric }) {
-  const order = [rows[1], rows[0], rows[2]]
-  const place = [2, 1, 3]
-  return (
-    <section className="lb-podium" aria-label={`Top three by ${metric.toLowerCase()}`}>
-      {order.map((r, i) => {
-        const initials = r.rep.name.split(' ').map((p) => p[0]).join('').slice(0, 2)
-        return (
-          <div key={r.rep.id} className={`lb-step p${place[i]}${r.rep.you ? ' you' : ''}`} style={{ '--i': i }}>
-            {place[i] === 1 && <img className="lb-trophy" src="/art/trophy.jpg" alt="" aria-hidden="true" />}
-            <span className="lb-ava" aria-hidden="true">{initials}</span>
-            <strong className="lb-name">{r.rep.name}{r.rep.you ? ' (you)' : ''}</strong>
-            <span className="lb-val">{fmt(r.value)}</span>
-            <span className="lb-block" aria-hidden="true"><b>{place[i]}</b></span>
-          </div>
-        )
-      })}
-    </section>
   )
 }
 
@@ -502,16 +424,10 @@ export function FunnelPage() {
   const fc = forecast(leads, f, now, which)
   const fmax = Math.max(fc.target, fc.best, 1)
   return (
-    <Page active="funnel">
-      <FiltersBar />
-      <div className="pad rp-page">
-        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
-          <HeroArt art="funnel" />
-          <h2 className="cy-title">{drop ? `The biggest drop is from ${rows[rows.indexOf(drop) - 1].label} to ${drop.label}: only ${pct(drop.step)} move on` : 'No leads match these filters'}</h2>
-          <p className="muted">How leads move from first contact to a win, and what the open pipeline is likely to bring in. {SAMPLE_NOTE}</p>
-        </section>
+    <Page active="funnel" title="Funnel and forecast" sub={drop ? `The biggest drop is from ${rows[rows.indexOf(drop) - 1].label} to ${drop.label}: only ${pct(drop.step)} move on` : 'No leads match these filters'} filters={<FiltersBar />}>
+      <div className="rp-page">
         {created.length ? (
-          <Panel id="rp-funnel" title="Funnel: leads that came in during the period" sub="Each bar counts the leads that reached that step. Deals still in progress count up to the step they are in." table={
+          <Panel id="rp-funnel" title="Funnel" sub="Leads that came in during the period, by the furthest step they reached." table={
             <table className="cy-table"><thead><tr><th>Step</th><th>Leads</th><th>From the step before</th><th>From all leads</th></tr></thead>
               <tbody>{rows.map((r) => <tr key={r.label}><td>{r.label}</td><td>{r.n}</td><td>{pct(r.step)}</td><td>{pct(r.overall)}</td></tr>)}</tbody></table>
           }>
@@ -525,8 +441,8 @@ export function FunnelPage() {
           </div>
         }>
           <Kpis items={[
-            ['Target', lakh(fc.target), 'Sum of quarterly targets'], ['Won so far', lakh(fc.won)], ['Likely', lakh(fc.likely), 'Won plus weighted pipeline'],
-            ['Best case', lakh(fc.best), 'Won plus every open deal'], [fc.gap > 0 ? 'Short of target' : 'Ahead of target', lakh(Math.abs(fc.gap)), 'Target against likely'],
+            ['Target', lakh(fc.target), 'Sum of quarterly targets'], ['Won so far', lakh(fc.won)], ['Likely', lakh(fc.likely), `Best case ${lakh(fc.best)}`],
+            [fc.gap > 0 ? 'Short of target' : 'Ahead of target', lakh(Math.abs(fc.gap)), 'Target against likely'],
           ]} />
           <Legend items={[['Won', S1], ['Weighted open pipeline', S2], ['Target', '#191919']]} />
           <HBars max={fmax} rows={[{ key: 'fc', label: 'This forecast', text: `${pct(fc.target ? fc.likely / fc.target : null)} of target`, marker: fc.target, segments: [{ label: 'Won', value: fc.won, color: S1, fmt: lakh }, { label: 'Weighted open pipeline', value: fc.weighted, color: S2, fmt: lakh }] }]} />
@@ -537,6 +453,7 @@ export function FunnelPage() {
           <p className="rp-velocity"><strong>{lakh(fc.velocity.perDay)} a day</strong> = {fc.velocity.openDeals} open deals × {pct(fc.velocity.winRate)} win rate × {lakh(fc.velocity.avgDeal)} average deal ÷ {Math.round(fc.velocity.cycle)} days to close</p>
           <p className="muted rp-note">Raise it by adding qualified deals, winning more of them, closing bigger deals or closing them sooner.</p>
         </Panel>
+        <p className="muted rp-note">How leads move from first contact to a win, and what the open pipeline is likely to bring in. {SAMPLE_NOTE}</p>
       </div>
     </Page>
   )
@@ -554,15 +471,9 @@ export function WinLossPage() {
   const quarters = quarterlyWinRate(filterLeads(leads, { ...f, period: 'all' }, now, 'closed'), now, 6)
   const top = reasons[0]
   return (
-    <Page active="winloss">
-      <FiltersBar periodLabel="Closed in" />
-      <div className="pad rp-page">
-        <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
-          <HeroArt art="chess" />
-          <h2 className="cy-title">{top?.n ? `${top.reason} is the top reason deals are lost (${pct(top.share)} of losses)` : 'No lost deals with these filters'}</h2>
-          <p className="muted">Why deals are won or lost, and at which stage. Leads that never qualified are left out. {SAMPLE_NOTE}</p>
-          <Kpis items={[['Win rate', pct(winRate(closed))], ['Won', won.length], ['Lost', lost.length], ['Value lost', lakh(lost.reduce((a, l) => a + l.value, 0))]]} />
-        </section>
+    <Page active="winloss" title="Win and loss" sub={top?.n ? `${top.reason} is the top reason deals are lost (${pct(top.share)} of losses)` : 'No lost deals with these filters'} filters={<FiltersBar periodLabel="Closed in" />}>
+      <div className="rp-page">
+        <Kpis items={[['Win rate', pct(winRate(closed))], ['Won', won.length], ['Lost', lost.length], ['Value lost', lakh(lost.reduce((a, l) => a + l.value, 0))]]} />
         {lost.length ? (
           <div className="rp-two">
             <Panel id="rp-reasons" title="Why deals were lost" table={<table className="cy-table"><thead><tr><th>Reason</th><th>Deals</th><th>Share</th><th>Value</th><th>Usual stage</th></tr></thead><tbody>{reasons.map((r) => <tr key={r.reason}><td>{r.reason}</td><td>{r.n}</td><td>{pct(r.share)}</td><td>{lakh(r.value)}</td><td>{r.stage || '—'}</td></tr>)}</tbody></table>}>
@@ -576,7 +487,7 @@ export function WinLossPage() {
         <Panel id="rp-wr-q" title="Win rate by quarter" sub="With your filters except the date range. The current quarter is still running (*).">
           <Columns label="Win rate by quarter" fmt={pct} items={quarters.map((q) => ({ label: q.label.replace(' to ', '–'), v: q.rate, partial: q.partial, detail: <><strong>{q.label}</strong>: {q.won} won of {q.decided} closed</> }))} />
         </Panel>
-        <p className="muted rp-note">See Sales cycles for how long each industry takes to close.</p>
+        <p className="muted rp-note">Leads that never qualified are left out. {SAMPLE_NOTE} See Sales cycles for how long each industry takes to close.</p>
       </div>
     </Page>
   )
@@ -589,8 +500,8 @@ export function SalesCostPage() {
   const access = accessOf(state, 'salesCost', now)
   const meta = PRIVATE_REPORTS.salesCost
   return (
-    <Page active="sales-cost">
-      <div className="pad rp-page">
+    <Page active="sales-cost" title="Sales cost to closures" sub={access.status === 'granted' ? 'Private report. Sales salary against business closed for medium manufacturing companies.' : 'A private report. It opens after Finance and HR approve a request.'}>
+      <div className="rp-page">
         {access.status === 'granted' ? <SalesCostReport leads={leads} now={now} access={access} meta={meta} /> : <AccessGate access={access} meta={meta} />}
       </div>
     </Page>
@@ -609,7 +520,7 @@ function AccessGate({ access, meta }) {
     setReason(''); setErr('')
   }
   return (
-    <section className="cy-hero rp-gate" aria-labelledby="rp-gate-h">
+    <section className="panel rp-gate" aria-labelledby="rp-gate-h">
       <div className="rp-lock" aria-hidden="true"><Icon name="lock" size={22} /></div>
       <h2 id="rp-gate-h" className="cy-title">{meta.label} is a private report</h2>
       <p className="muted">It compares what the sales team is paid with the business they close, for {COST_SCOPE.toLowerCase()}. Because it shows individual salaries, it opens only after {meta.approver} approves a request, for a limited time, and every view is logged.</p>
@@ -658,16 +569,12 @@ function SalesCostReport({ leads, now, access, meta }) {
   return (
     <>
       <p className="info-bar rp-private" role="note"><Icon name="lock" size={12} /> Private report. Access granted by {access.decidedBy} until {until}. Every view is logged on the activity log. Salaries are synthetic sample data. <button className="link-btn" onClick={() => { dispatch({ type: 'endReportAccess', report: 'salesCost' }); toast('Access ended') }}>End my access now</button></p>
-      <section className="cy-hero fl-hero" style={{ '--hc': '#4f46e5' }}>
-          <HeroArt art="chart" />
-        <h2 className="cy-title">{sc.ratio == null ? 'No closures in this segment for the period' : `Every ₹1 of sales salary brought in ₹${sc.perRupee.toFixed(1)} of revenue: salary is ${pct1(sc.ratio)} of revenue won`}</h2>
-        <p className="muted">Scope: {COST_SCOPE}, under India’s MSME limits revised from 1 April 2025. Salary cost is fixed monthly pay for the period plus incentives on revenue won. People outside the manufacturing desk count only the share of pay that matches their revenue from this segment.</p>
-        <div className="row gap"><label className="rp-f"><span className="muted">Closed in</span><select className="inline-select" value={period} onChange={(e) => setPeriod(e.target.value)}>{COST_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label></div>
+      <h2 className="rp-insight">{sc.ratio == null ? 'No closures in this segment for the period' : `Every ₹1 of sales salary brought in ₹${sc.perRupee.toFixed(1)} of revenue: salary is ${pct1(sc.ratio)} of revenue won`}</h2>
+      <FilterRow period={{ label: 'Closed in', value: period, options: COST_PERIODS.map((p) => [p.key, `Closed in: ${p.label.toLowerCase()}`]), onChange: setPeriod }} />
         <Kpis items={[
-          ['Sales salary cost', lakh(sc.cost)], ['Revenue won', lakh(sc.revenue)], ['Salary to revenue', pct1(sc.ratio), 'Lower is better'],
-          ['Closures', sc.won], ['Salary cost per closure', lakh(sc.perClosure)], ['Revenue per ₹1 of salary', sc.perRupee == null ? '—' : `₹${sc.perRupee.toFixed(1)}`],
+          ['Sales salary cost', lakh(sc.cost)], ['Revenue won', lakh(sc.revenue), `${plural(sc.won, 'closure')}`], ['Salary to revenue', pct1(sc.ratio), 'Lower is better'],
+          ['Cost per closure', lakh(sc.perClosure), sc.perRupee == null ? undefined : `₹${sc.perRupee.toFixed(1)} back per ₹1 of salary`],
         ]} />
-      </section>
       <Panel id="rp-cost-q" title="Salary to revenue by quarter: manufacturing desk" sub="Lower is better. Quarters with few closures swing a lot. The current quarter is still running (*).">
         <Columns label="Salary as a share of revenue by quarter" fmt={pct1} items={qs.map((q) => ({ label: q.label.replace(' to ', '–'), v: q.ratio, partial: q.partial, detail: <><strong>{q.label}</strong>: {lakh(q.cost)} salary, {lakh(q.revenue)} won, {plural(q.won, 'closure')}</> }))} />
       </Panel>
@@ -685,13 +592,12 @@ function SalesCostReport({ leads, now, access, meta }) {
           </table>
         </div>
       </Panel>
-      <p className="muted rp-note">This report can’t be exported, to keep salaries inside Certis. A high ratio is a question to discuss, not a verdict: new joiners, long cycles and large deals in progress all raise it for a while. Approver: {meta.approver}.</p>
+      <p className="muted rp-note">Scope: {COST_SCOPE}, under India’s MSME limits revised from 1 April 2025. Salary cost is fixed monthly pay for the period plus incentives on revenue won. People outside the manufacturing desk count only the share of pay that matches their revenue from this segment. This report can’t be exported, to keep salaries inside Certis. A high ratio is a question to discuss, not a verdict: new joiners, long cycles and large deals in progress all raise it for a while. Approver: {meta.approver}.</p>
     </>
   )
 }
 
 // ---------- key reports, on the Dashboards overview ----------
-const CARD_ART = { '/dashboards/sources': 'people', '/dashboards/closures': 'chart', '/dashboards/leaderboard': 'trophy', '/dashboards/funnel': 'funnel', '/dashboards/winloss': 'chess', '/dashboards/cycles': 'hourglass' }
 
 export function KeyReports() {
   const { leads, now, state } = useLeads()
@@ -715,16 +621,15 @@ export function KeyReports() {
     ['/dashboards/cycles', 'Sales cycles', 'How long deals take to close in each industry, stage by stage.', '8 industries'],
   ]
   return (
-    <section className="rp-key" aria-labelledby="rp-key-h">
-      <h2 id="rp-key-h" className="h-sm">Key reports</h2>
-      <p className="muted rp-sub">Figures for the last 12 months. Open a report to filter it.</p>
-      <div className="rp-cards">
-        {cards.map(([to, title, what, fig], i) => (
-          <a key={to} href={`#${to}`} className="rp-card" style={{ '--i': i }}><img className="rp-card-art" src={`/art/${CARD_ART[to]}.jpg`} alt="" aria-hidden="true" /><strong>{title}</strong><span className="muted">{what}</span><span className="rp-card-fig">{fig} <Icon name="arrowRight" size={12} /></span></a>
+    <section className="panel rp-list" aria-labelledby="rp-list-h">
+      <div className="rp-list-head"><h2 id="rp-list-h" className="h-sm">Reports</h2><span className="muted fine-inline">Figures for the last 12 months. Open a report to filter it.</span></div>
+      <ul>
+        {cards.map(([to, title, what, fig]) => (
+          <li key={to}><a href={`#${to}`} className="rp-row"><span className="rp-row-text"><strong>{title}</strong><span className="muted">{what}</span></span><span className="rp-row-fig">{fig}</span><Icon name="chevron" size={14} /></a></li>
         ))}
-        <a href="#/dashboards/sales-cost" className="rp-card private" style={{ '--i': 6 }}><img className="rp-card-art" src="/art/clipboard.jpg" alt="" aria-hidden="true" /><strong><Icon name="lock" size={12} /> Sales cost to closures</strong><span className="muted">Sales salary against closures for medium manufacturing companies. Private.</span>
-          <span className="rp-card-fig">{access.status === 'granted' ? 'Access open' : access.status === 'requested' ? 'Request waiting for approval' : 'Request access'}</span></a>
-      </div>
+        <li><a href="#/dashboards/sales-cost" className="rp-row"><span className="rp-row-text"><strong><Icon name="lock" size={11} /> Sales cost to closures</strong><span className="muted">Sales salary against closures for medium manufacturing companies. Private.</span></span>
+          <span className="rp-row-fig">{access.status === 'granted' ? 'Access open' : access.status === 'requested' ? 'Waiting for approval' : 'Request access'}</span><Icon name="chevron" size={14} /></a></li>
+      </ul>
     </section>
   )
 }

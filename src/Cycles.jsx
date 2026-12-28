@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
-import { HeroArt } from './Flair.jsx'
+import { FilterRow, ReportFrame, StatCards } from './ReportFrame.jsx'
 import { formatINR } from './lib/store.js'
 import { CYCLE_STAGES, DOMAINS, DOMAIN_LABEL, SIZE_BANDS, STATUS_TEXT, THIN, allDeals, bandOf, cycleStats, domainOf, estimateClose, filterDeals, headlineOf, openDealsCheck, reliable } from './lib/cycles.js'
 
@@ -13,23 +13,6 @@ const STAGE_COLOR = ['#257de0', '#f47230', '#00b894', '#f2a600']
 const STATUS_ICON = { ok: 'check', long: 'clock', stuck: 'stop', unknown: 'help' }
 const day = (ts) => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const pct = (x) => `${Math.round(x * 100)}%`
-
-const DASH_TABS = [
-  ['overview', '#/dashboards', 'Overview'], ['sources', '#/dashboards/sources', 'Lead sources'], ['closures', '#/dashboards/closures', 'Closures by source'],
-  ['leaderboard', '#/dashboards/leaderboard', 'Leaderboard'], ['funnel', '#/dashboards/funnel', 'Funnel and forecast'], ['winloss', '#/dashboards/winloss', 'Win and loss'],
-  ['cycles', '#/dashboards/cycles', 'Sales cycles'], ['sales-cost', '#/dashboards/sales-cost', 'Sales cost'],
-]
-export function DashTabs({ active }) {
-  return (
-    <nav className="tabs dash-tabs" aria-label="Dashboard views">
-      {DASH_TABS.map(([k, href, label]) => (
-        <a key={k} href={href} className={`tab ${active === k ? 'active' : ''}`} aria-current={active === k ? 'page' : undefined}>
-          {k === 'sales-cost' && <Icon name="lock" size={11} />}{label}{k === 'sales-cost' && <span className="sr-only"> (private)</span>}
-        </a>
-      ))}
-    </nav>
-  )
-}
 
 function Legend() {
   return (
@@ -268,50 +251,35 @@ export function CyclesPage() {
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
 
   return (
-    <div className="page">
-      <header className="topbar"><div className="row gap"><Icon name="chart" /> <h1 className="title-sm">Dashboards</h1><DashTabs active="cycles" /></div></header>
-      <div className="story-filters" role="search" aria-label="Filter sales cycles">
-        <div className="seg" role="radiogroup" aria-label="Deal size" onKeyDown={(e) => {
-          const order = ['all', ...SIZE_BANDS.map((b) => b.key)]
-          const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
-          if (!d) return
-          e.preventDefault()
-          const next = order[(order.indexOf(band) + d + order.length) % order.length]
-          setBand(next)
-          e.currentTarget.querySelector(`[data-b="${next}"]`)?.focus()
-        }}>
-          {[{ key: 'all', label: 'All sizes' }, ...SIZE_BANDS].map((b) => (
-            <button key={b.key} data-b={b.key} role="radio" aria-checked={band === b.key} tabIndex={band === b.key ? 0 : -1} className={band === b.key ? 'on' : ''} onClick={() => setBand(b.key)}>{b.label}</button>
-          ))}
-        </div>
-        <select className="inline-select" aria-label="Closed in" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-          <option value={0}>Closed any time</option><option value={12}>Closed in the last 12 months</option><option value={6}>Closed in the last 6 months</option>
-        </select>
-        <select className="inline-select" aria-label="Sort domains" value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="fast">Fastest first</option><option value="slow">Slowest first</option><option value="win">Highest win rate first</option>
-        </select>
-        <button className="btn btn-sm" aria-pressed={view === 'table'} onClick={() => setView(view === 'table' ? 'chart' : 'table')}><Icon name={view === 'table' ? 'chart' : 'table'} size={12} /> {view === 'table' ? 'Chart view' : 'Table view'}</button>
-      </div>
-      <div className="pad cy-page">
+    <ReportFrame active="cycles" title="Sales cycles" sub={rows.length ? headlineOf(rows) : 'No closed deals match these filters'}
+      filters={<FilterRow
+        period={{ label: 'Closed in', value: months, options: [[0, 'Closed any time'], [12, 'Closed in the last 12 months'], [6, 'Closed in the last 6 months']], onChange: (v) => setMonths(Number(v)) }}
+        extra={[{ key: 'band', label: 'Deal size', value: band, all: 'all', options: [['all', 'All sizes'], ...SIZE_BANDS.map((b) => [b.key, b.label])], onChange: setBand }]}
+        onClear={() => setBand('all')} />}>
+      <div className="cy-page">
         {rows.length ? (
           <>
-            <section className="cy-hero fl-hero" style={{ '--hc': '#0891b2' }}>
-              <HeroArt art="hourglass" />
-              <h2 className="cy-title">{headlineOf(rows)}</h2>
-              <p className="muted">Median days from first contact to a won deal, by domain. Built from {totalClosed} closed deals{band !== 'all' ? `, ${SIZE_BANDS.find((b) => b.key === band).label}` : ''}{months ? `, closed in the last ${months} months` : ''}.</p>
-              <div className="kpis">
-                <div className="kpi"><span className="muted">Fastest to close</span><strong>{fast.median} days</strong><span className="fine-inline">{fast.label}</span></div>
-                <div className="kpi"><span className="muted">Slowest to close</span><strong>{slow.median} days</strong><span className="fine-inline">{slow.label}</span></div>
-                <div className="kpi"><span className="muted">Stage that takes longest</span><strong>{mode(rows.map((r) => r.longest))}</strong><span className="fine-inline">in {rows.filter((r) => r.longest === mode(rows.map((x) => x.longest))).length} of {rows.length} domains</span></div>
-                <div className="kpi"><span className="muted">Win rate across domains</span><strong>{pct(totalWon / Math.max(1, totalClosed))}</strong><span className="fine-inline">{totalWon} won of {totalClosed} closed deals</span></div>
-              </div>
-            </section>
+            <StatCards items={[
+              ['Fastest to close', `${fast.median} days`, fast.label],
+              ['Slowest to close', `${slow.median} days`, slow.label],
+              ['Stage that takes longest', mode(rows.map((r) => r.longest)), `in ${rows.filter((r) => r.longest === mode(rows.map((x) => x.longest))).length} of ${rows.length} domains`],
+              ['Win rate', pct(totalWon / Math.max(1, totalClosed)), `${totalWon} won of ${totalClosed} closed deals`],
+            ]} />
             <section className="panel" aria-label="Sales cycle by domain">
-              <div className="row between wrap gap"><h2 className="cy-h">Days to close, stage by stage</h2>
-                <div className="row gap wrap"><Legend />{view === 'chart' && race != null && <span className="cy-race-clock" aria-live="off"><span>Day</span> <b>{Math.round(race)}</b></span>}{view === 'chart' && (
+              <div className="row between wrap gap rp-panel-head"><div><h2 className="cy-h">Days to close, stage by stage</h2><p className="muted rp-sub">Median days from first contact to a won deal, from {totalClosed} closed deals.</p></div>
+                <div className="row gap wrap">
+                  <select className="inline-select" aria-label="Sort domains" value={sort} onChange={(e) => setSort(e.target.value)}>
+                    <option value="fast">Fastest first</option><option value="slow">Slowest first</option><option value="win">Highest win rate first</option>
+                  </select>
+                  <div className="seg" role="group" aria-label="Sales cycles: view">
+                    <button className={view === 'chart' ? 'on' : ''} aria-pressed={view === 'chart'} onClick={() => setView('chart')}>Chart</button>
+                    <button className={view === 'table' ? 'on' : ''} aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</button>
+                  </div>
+                  {view === 'chart' && race != null && <span className="cy-race-clock" aria-live="off"><span>Day</span> <b>{Math.round(race)}</b></span>}{view === 'chart' && (
                   <button type="button" className="btn btn-sm cy-race-btn" onClick={race != null && race < raceEnd ? () => { cancelAnimationFrame(raf.current); setRace(null) } : startRace}>
                     <Icon name={race != null && race < raceEnd ? 'stop' : 'play'} size={11} /> {race != null && race < raceEnd ? 'Stop the race' : race != null ? 'Race again' : 'Race the industries'}
                   </button>)}</div></div>
+              {view === 'chart' && <Legend />}
               {race != null && race >= raceEnd && <p className="cy-race-done" role="status">{fast.label} closes first, in {fast.median} days. {slow.label} takes {slow.median} days, {(slow.median / Math.max(1, fast.median)).toFixed(1)}× as long. <button type="button" className="link-btn" onClick={() => setRace(null)}>Show the full chart</button></p>}
               {view === 'chart' ? <CycleChart rows={rows} selected={sel.key} onSelect={setSelected} race={race} /> : <CycleTable rows={rows} />}
               {thin.length > 0 && <p className="cy-warn"><Icon name="help" size={12} /> {thin.map((r) => r.label).join(', ')} {thin.length === 1 ? 'has' : 'have'} fewer than {THIN} won deals under these filters, so {thin.length === 1 ? 'its figures are' : 'their figures are'} shown but left out of the headline.</p>}
@@ -328,7 +296,7 @@ export function CyclesPage() {
         )}
         <p className="fine">Sample data: the deal history is synthetic, generated for this prototype, and is not an industry benchmark{live ? `. ${live} deal${live === 1 ? '' : 's'} closed in Certis ${live === 1 ? 'is' : 'are'} included` : ''}. Domains come from each account's industry.</p>
       </div>
-    </div>
+    </ReportFrame>
   )
 }
 

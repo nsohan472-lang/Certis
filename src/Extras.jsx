@@ -1,10 +1,10 @@
 // Full-page search, Messages (the approval queue) and Dashboards.
 import { useState } from 'react'
-import { DashTabs } from './Cycles.jsx'
+import { ReportFrame, StatCards } from './ReportFrame.jsx'
 import { KeyReports } from './Reports.jsx'
 import { dispatch, go, openPerson, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
-import { PageHero, shortINR } from './Flair.jsx'
+import { shortINR } from './Flair.jsx'
 import { Modal } from './Accounts.jsx'
 import { Avatar, CreatePersonModal } from './Person.jsx'
 import { STAGES, formatINR, relTime, uid } from './lib/store.js'
@@ -163,22 +163,20 @@ export function DashboardsPage() {
   const pending = state.outbox.filter((d) => d.status === 'pending').length
   const oppByStage = STAGES.map((s) => ({ s, v: state.opportunities.filter((o) => o.stage === s).reduce((n, o) => n + o.value, 0) }))
   const maxOpp = Math.max(1, ...oppByStage.map((o) => o.v))
+  const open = state.opportunities.filter((o) => o.stage !== 'Won' && o.stage !== 'Lost')
   return (
-    <div className="page">
-      <Head icon="chart" title="Dashboards" lead={<DashTabs active="overview" />} />
-      <div className="pad">
-        <PageHero art="chart" color="#4f46e5" kicker="Insights" title="Your sales at a glance" sub="Pick a report to dig in. Every chart has a table view and filters."
-          stats={[
-            { label: 'Open pipeline', value: state.opportunities.filter((o) => o.stage !== 'Won' && o.stage !== 'Lost').reduce((n, o) => n + o.value, 0), format: shortINR },
-            { label: 'Won in Certis', value: state.opportunities.filter((o) => o.stage === 'Won').reduce((n, o) => n + o.value, 0), format: shortINR },
-            { label: 'Touchpoints this week', value: week.length },
-            { label: 'Waiting for approval', value: pending, href: '#/messages' },
-          ]} />
+    <ReportFrame active="overview" title="Overview" sub="Your sales at a glance. Pick a report on the left to dig in.">
+      <div className="rp-page">
+        <StatCards items={[
+          ['Open pipeline', shortINR(open.reduce((n, o) => n + o.value, 0)), `${open.length} open deal${open.length === 1 ? '' : 's'}`],
+          ['Won in Certis', shortINR(state.opportunities.filter((o) => o.stage === 'Won').reduce((n, o) => n + o.value, 0))],
+          ['Touchpoints this week', week.length, 'Emails, WhatsApp and calls'],
+          ['Waiting for approval', pending, 'Open Messages', '#/messages'],
+        ]} />
         <KeyReports />
-        <h2 className="h-sm dash-group-h">Pipeline and activity</h2>
         <div className="dash-grid">
-          <section className="panel" aria-label="Opportunities by stage">
-            <h2 className="h-sm">Opportunities by stage</h2>
+          <section className="panel" aria-label="Pipeline by stage">
+            <h2 className="h-sm">Pipeline by stage</h2>
             {oppByStage.map((o) => <Bar key={o.s} label={o.s} value={o.v} max={maxOpp} text={formatINR(o.v)} />)}
           </section>
           <section className="panel" aria-label="Activity this week">
@@ -190,7 +188,7 @@ export function DashboardsPage() {
           </section>
         </div>
       </div>
-    </div>
+    </ReportFrame>
   )
 }
 

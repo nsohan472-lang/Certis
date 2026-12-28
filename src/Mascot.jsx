@@ -1,9 +1,8 @@
-// Certis, the panda mascot. It pops up when the user makes a winning move: a deal marked Won,
-// or a project team confirmed. The watcher compares each new
+// Certis, the panda mascot. It pops up when the user makes a winning move: a deal marked Won.
+// The watcher compares each new
 // store state with the previous one, so it fires the same way from every screen (and from chat).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { go, useStore } from './hooks.js'
-import { planFor } from './lib/resources.js'
 import { winsBetween } from './lib/mascot.js'
 import { fireConfetti } from './Flair.jsx'
 
@@ -42,11 +41,7 @@ export function CelebrationWatcher() {
     const wins = winsBetween(prev.current, state)
     prev.current = state
     wins.forEach((w) => {
-      if (w.kind === 'won') {
-        const o = state.opportunities.find((x) => x.id === w.oppId)
-        const plan = o ? planFor(state, o) : null
-        if (plan) w.action = { label: plan.label, href: plan.href.slice(1) }
-      } else if (w.href) w.action = { label: 'Open the project', href: w.href }
+      if (w.kind === 'won') w.action = { label: 'Open the company', href: `/accounts/${state.opportunities.find((x) => x.id === w.oppId)?.accountId}` }
       celebrate(w)
     })
   }, [state])
@@ -59,7 +54,7 @@ function Celebration({ c, onClose }) {
   const [paused, setPaused] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const still = reducedMotion()
-  // A won deal gets a full-screen confetti burst; team wins get a smaller one.
+  // A won deal gets a full-screen confetti burst. Other wins get a smaller one.
   useEffect(() => { if (c.kind === 'won') fireConfetti(); else if (c.kind !== 'hello') fireConfetti({ pieces: 70 }) }, [c.kind])
   useEffect(() => {
     if (paused) return
@@ -115,7 +110,7 @@ export function MascotStill({ className = '' }) {
 
 // Certis is always in the sidebar, so the user can see the mascot before the first win.
 // Clicking it says hello in the same pop-up the wins use.
-const HELLO = { key: 'hello', kind: 'hello', title: 'Hi, I’m Certis!', body: 'I cheer when you win a deal or confirm a project team. Mark a deal as Won to see me celebrate.', force: true }
+const HELLO = { key: 'hello', kind: 'hello', title: 'Hi, I’m Certis!', body: 'I cheer when you win a deal. Mark a deal as Won to see me celebrate.', force: true }
 export function CertisBuddy({ compact = false }) {
   const on = useMascotEnabled()
   if (compact) {

@@ -6,7 +6,6 @@ import { go, openPerson, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { formatINR, relTime } from './lib/store.js'
 import { cycleHint } from './Cycles.jsx'
-import { PlanResources } from './Resources.jsx'
 import { CHANNEL_LABEL, CHAPTER_META, STAGE_PATH, STORY_CHANNELS, buildStory, matchesEvent, storyText } from './lib/story.js'
 
 const CH_ICON = Object.fromEntries(STORY_CHANNELS.map((c) => [c.key, c.icon]))
@@ -287,7 +286,6 @@ export function StoryBoard({ id, autoplay }) {
               <p className="ending-lead">{story.opp?.wonReason || 'No reason recorded.'}</p>
               <ul className="signs good">{helps.map((s, i) => <li key={i}><span className="muted">{shortDay(s.at)}</span> {s.text}</li>)}</ul>
               {risks.length > 0 && <><h3 className="h-sm">Watch-outs along the way</h3><ul className="signs">{risks.map((s, i) => <li key={i}><span className="muted">{shortDay(s.at)}</span> {s.text}</li>)}</ul></>}
-              <p className="cy-hint">Next: staff the delivery. <PlanResources opp={story.opp} className="link-btn" /></p>
             </>
           )}
           {story.outcome === 'open' && (

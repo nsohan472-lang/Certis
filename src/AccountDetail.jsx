@@ -4,7 +4,6 @@ import { dispatch, go, openPerson, toast, useClickOutside, useNow, useStore } fr
 import { Icon } from './icons.jsx'
 import { FUNDING_STAGES, HEADCOUNT_BANDS, REVENUE_BANDS, formatINR, relTime } from './lib/store.js'
 import { CreateOpportunityModal, RecordModal } from './RecordModal.jsx'
-import { PlanResources } from './Resources.jsx'
 
 const TABS = ['Overview', 'Contacts', 'Meetings', 'Tasks']
 
@@ -31,7 +30,7 @@ export function AccountDetail({ id }) {
   const activity = state.activity.filter((e) => e.accountId === id)
 
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href) } catch { /* blocked */ } toast('Link copied') }
-  const del = () => { dispatch({ type: 'deleteRecord', kind: 'account', id }); toast(`${a.name} moved to Deleted items`); go('/accounts') }
+  const del = () => { dispatch({ type: 'deleteRecord', kind: 'account', id }); toast(`${a.name} deleted`, { label: 'Undo', onClick: () => { dispatch({ type: 'restoreRecord', id }); go(`/accounts/${id}`) } }); go('/accounts') }
 
   return (
     <div className="detail">
@@ -124,7 +123,7 @@ export function AccountDetail({ id }) {
         )}
         <button className="link-btn muted" onClick={() => setSeeMore((s) => !s)} aria-expanded={seeMore}>{seeMore ? 'See less' : 'See more'}</button>
 
-        <SideList title="Opportunities" items={opps} empty="No opportunities" render={(o) => <div key={o.id} className="list-row opp-row"><Icon name="rings" size={12} /> {o.name} <span className="muted">{o.stage} · {formatINR(o.value)}</span><PlanResources opp={o} className="link-btn" /></div>} onAll={() => go('/opportunities')} />
+        <SideList title="Opportunities" items={opps} empty="No opportunities" render={(o) => <div key={o.id} className="list-row opp-row"><Icon name="rings" size={12} /> {o.name} <span className="muted">{o.stage} · {formatINR(o.value)}</span></div>} onAll={() => go('/opportunities')} />
         <SideList title="Contacts" items={contacts} empty="No contacts" render={(c) => <button key={c.id} className="list-row row-btn" onClick={() => openPerson(c.id)}><Icon name="person" size={12} /> {c.name}</button>} onAll={() => setTab('Contacts')} />
         <SideList title="Meetings" items={meetings} empty="No meetings" render={(m) => <a key={m.id} className="list-row" href={`#/meetings/${m.id}`}><Icon name="calendar" size={12} /> {m.title}</a>} onAll={() => setTab('Meetings')} />
         <SideList title="Tasks" items={tasks} empty="No tasks" render={(t) => <div key={t.id} className="list-row"><Icon name="check" size={12} /> <span className={t.done ? 'strike' : ''}>{t.title}</span></div>} onAll={() => setTab('Tasks')} />

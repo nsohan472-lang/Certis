@@ -5,12 +5,11 @@ import { search } from './lib/store.js'
 import { ChatView } from './Chat.jsx'
 import { AccountsView } from './Accounts.jsx'
 import { AccountDetail } from './AccountDetail.jsx'
-import { OpportunitiesPage, ContactsPage, TasksPage, MeetingsPage, NotificationsPage, SettingsPage, DeletedPage } from './Pages.jsx'
+import { OpportunitiesPage, ContactsPage, TasksPage, MeetingsPage, NotificationsPage, SettingsPage } from './Pages.jsx'
 import { PersonOverlay, PersonPage } from './Person.jsx'
 import { DashboardsPage, MessagesPage, SearchPage } from './Extras.jsx'
 import { StoriesPage, StoryBoard } from './Story.jsx'
 import { CyclesPage } from './Cycles.jsx'
-import { NewProjectPage, ProjectPage, ResourcesPage } from './Resources.jsx'
 import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_PAGES } from './Reports.jsx'
 import { CelebrationWatcher, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
@@ -26,7 +25,7 @@ export default function App() {
   const route = useRoute()
   const back = useBack(route)
   // Groups, Duplicates and the How-to page were removed; old links land on Opportunities.
-  const gone = /^\/(groups|duplicates|guide|rivals|learn|notes)(\/|$)/.test(route)
+  const gone = /^\/(groups|duplicates|guide|rivals|learn|notes|resources|deleted)(\/|$)/.test(route)
   useEffect(() => { if (gone) window.location.replace('#/opportunities') }, [gone])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
@@ -39,7 +38,6 @@ export default function App() {
     case 'meetings': page = <MeetingsPage focusId={id} />; break
     case 'notifications': page = <NotificationsPage />; break
     case 'settings': page = <SettingsPage />; break
-    case 'deleted': page = <DeletedPage />; break
     case 'people': page = <PersonPage id={id} key={id} />; break
     case 'search': page = <SearchPage initial={decodeURIComponent(id || '')} key={id || 'search'} />; break
     case 'messages': page = <MessagesPage />; break
@@ -49,7 +47,6 @@ export default function App() {
       break
     }
     case 'outreach': page = id === 'festivals' && sub ? <FestivalCompose festKey={sub} key={sub} /> : <OutreachPage tab={id || 'reminders'} key={id || 'reminders'} />; break
-    case 'resources': page = id === 'new' ? <NewProjectPage accountId={sub} oppId={extra} key={`${sub || 'new'}-${extra || ''}`} /> : id ? <ProjectPage id={id} key={id} /> : <ResourcesPage />; break
     case 'stories': page = id ? <StoryBoard id={id} autoplay={sub === 'play'} key={`${id}-${sub || ''}`} /> : <StoriesPage />; break
     case 'chat': page = <ChatView chatId={id} key={id || 'home'} />; break
     default: page = <OpportunitiesPage />
@@ -210,6 +207,7 @@ function Sidebar({ section, id }) {
   const tip = useNavTip()
   const live = state.meetings.find((m) => m.start <= now && now - m.start < 60 * 60 * 1000)
   const initials = state.user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+  const logout = () => { setMenu(false); signOutGoogle(); dispatch({ type: 'logout' }); go('/') }
   const narrow = useNarrow()
   const drawer = useDrawer()
   const tourOpen = useTour().open
@@ -238,6 +236,9 @@ function Sidebar({ section, id }) {
         {RAIL.map(([p, ic]) => (
           <a key={p} href={`#${p}`} className={`rail-btn ${path === p ? 'active' : ''}`} style={{ '--c': colorFor(p) }} aria-label={RAIL_LABEL[p]} aria-current={path === p ? 'page' : undefined} {...tip.bind(p)}><span className="nav-ico" aria-hidden="true"><Icon name={ic} size={14} /></span></a>
         ))}
+        <span className="rail-spacer" />
+        <a href="#/settings" className={`rail-btn ${path === '/settings' ? 'active' : ''}`} style={{ '--c': colorFor('/settings') }} aria-label="Settings" aria-current={path === '/settings' ? 'page' : undefined} {...tip.bind('/settings')}><span className="nav-ico" aria-hidden="true"><Icon name="gear" size={14} /></span></a>
+        <button type="button" className="rail-btn" style={{ '--c': '#b42318' }} aria-label="Log out" onClick={logout} {...tip.bind('/logout')}><span className="nav-ico" aria-hidden="true"><Icon name="logout" size={14} /></span></button>
         {tip.node}
       </nav>
     )
@@ -256,18 +257,24 @@ function Sidebar({ section, id }) {
           : <button type="button" className="icon-btn" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar"><Icon name="collapse" /></button>}
       </div>
       <div className="side-top" ref={menuRef}>
-        <button className="user-btn" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>
-          <span className="avatar">{initials}</span> <span className="truncate">{state.user.name}</span>
+        <button className="user-btn acct-chip" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu} aria-label={`Your account: ${state.user.name}`}>
+          <span className="avatar acct-ava" aria-hidden="true">{initials}</span>
+          <span className="acct-text" aria-hidden="true"><span className="truncate acct-name">{state.user.name}</span>{state.user.email && <span className="truncate acct-mail">{state.user.email}</span>}</span>
+          <Icon name="down" size={12} className="acct-chev" />
         </button>
         <div className="top-icons">
           <NotifButton />
           <MsgButton />
         </div>
         {menu && (
-          <div className="menu user-menu" role="menu">
+          <div className="menu user-menu acct-card" role="menu" aria-label="Your account">
+            <div className="acct-head">
+              <span className="avatar acct-ava lg" aria-hidden="true">{initials}</span>
+              <div className="acct-who"><strong className="truncate">{state.user.name}</strong>{state.user.email && <span className="muted truncate">{state.user.email}</span>}
+                <span className="acct-badge"><span className="acct-dot" aria-hidden="true" /> {REAL_AUTH ? 'Signed in with Google' : 'Demo account'}</span></div>
+            </div>
             <button role="menuitem" onClick={() => { setMenu(false); go('/settings') }}><Icon name="gear" /> Settings</button>
-            <button role="menuitem" onClick={() => { setMenu(false); go('/deleted') }}><Icon name="trash" /> Deleted items</button>
-            <button role="menuitem" onClick={() => { setMenu(false); signOutGoogle(); dispatch({ type: 'logout' }); go('/') }}><Icon name="logout" /> Log out</button>
+            <button role="menuitem" className="danger" onClick={logout}><Icon name="logout" /> Log out</button>
           </div>
         )}
       </div>
@@ -293,6 +300,10 @@ function Sidebar({ section, id }) {
             <span className="muted">{state.importStatus.count} account{state.importStatus.count === 1 ? '' : 's'} imported from your file</span>
           </div>
         )}
+        <div className="side-foot" role="group" aria-label="Settings and log out">
+          <a href="#/settings" className={`foot-btn${active('/settings') ? ' on' : ''}`} aria-label="Settings" aria-current={active('/settings') ? 'page' : undefined} {...tip.bind('/settings')}><Icon name="gear" size={15} /><span className="foot-label" aria-hidden="true">Settings</span></a>
+          <button type="button" className="foot-btn out" aria-label="Log out" onClick={logout} {...tip.bind('/logout')}><Icon name="logout" size={15} /></button>
+        </div>
       </div>
       {tip.node}
     </nav>
