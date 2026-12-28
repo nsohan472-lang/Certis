@@ -20,6 +20,7 @@ import { NewProjectPage, ProjectPage, ResourcesPage } from './Resources.jsx'
 import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_PAGES } from './Reports.jsx'
 import { CelebrationWatcher, CertisBuddy, MascotLayer, MascotStill } from './Mascot.jsx'
+import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
 import { GuidePage, Tour, TourPrompt, startTour, useNavTip } from './Guide.jsx'
 
 export default function App() {
@@ -89,7 +90,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 function Login() {
   const [email, setEmail] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
   const signIn = (user) => { dispatch({ type: 'login', user }); go('/chat') }
+  const google = async () => {
+    if (!REAL_AUTH) { signIn({ name: 'Asha Rao', email: 'asha.rao@example.in' }); return }
+    setBusy(true); setError('')
+    try { signIn(await signInWithGoogle()) } catch (e) { setError(authMessage(e)) } finally { setBusy(false) }
+  }
   const submit = (e) => {
     e.preventDefault()
     const v = email.trim()
@@ -104,18 +111,22 @@ function Login() {
         <div className="login-brand"><Logo size={40} /><span className="login-word">Certis</span></div>
         <h1>Welcome to Certis</h1>
         <p className="muted">Sign up or log in to continue</p>
-        <button className="btn btn-block" type="button" onClick={() => signIn({ name: 'Asha Rao', email: 'asha.rao@example.in' })}>
-          <span className="g-dot" aria-hidden="true">G</span> Continue with Google
+        <button className="btn btn-block" type="button" onClick={google} disabled={busy} aria-describedby={error ? 'login-error' : undefined}>
+          <span className="g-dot" aria-hidden="true">G</span> {busy ? 'Opening Google…' : 'Continue with Google'}
         </button>
-        <div className="or"><span>or</span></div>
-        <form onSubmit={submit} className="email-row" noValidate>
-          <label htmlFor="login-email" className="sr-only">Work email</label>
-          <input id="login-email" type="email" placeholder="Enter your work email..." value={email}
-            onChange={(e) => { setEmail(e.target.value); setError('') }} aria-invalid={!!error} aria-describedby="login-error" />
-          <button type="submit" className="icon-btn" aria-label="Continue with email"><Icon name="arrowRight" /></button>
-        </form>
+        {!REAL_AUTH && <>
+          <div className="or"><span>or</span></div>
+          <form onSubmit={submit} className="email-row" noValidate>
+            <label htmlFor="login-email" className="sr-only">Work email</label>
+            <input id="login-email" type="email" placeholder="Enter your work email..." value={email}
+              onChange={(e) => { setEmail(e.target.value); setError('') }} aria-invalid={!!error} aria-describedby="login-error" />
+            <button type="submit" className="icon-btn" aria-label="Continue with email"><Icon name="arrowRight" /></button>
+          </form>
+        </>}
         {error && <p id="login-error" className="error" role="alert">{error}</p>}
-        <p className="fine">By continuing, you agree to the Terms &amp; Conditions and Privacy Policy. This is a prototype with synthetic data; Google sign-in is simulated.</p>
+        {REAL_AUTH
+          ? <p className="fine">Certis records your name, email and sign-in times so the team can see who tried this prototype. Everything inside the app is synthetic demo data and stays in your browser.</p>
+          : <p className="fine">By continuing, you agree to the Terms &amp; Conditions and Privacy Policy. This is a prototype with synthetic data; Google sign-in is simulated.</p>}
       </div>
       <aside className="login-hero" aria-label="Meet Certis">
         <MascotStill className="login-mascot" />
@@ -212,7 +223,7 @@ function Sidebar({ section, id }) {
           <div className="menu user-menu" role="menu">
             <button role="menuitem" onClick={() => { setMenu(false); go('/settings') }}><Icon name="gear" /> Settings</button>
             <button role="menuitem" onClick={() => { setMenu(false); go('/deleted') }}><Icon name="trash" /> Deleted items</button>
-            <button role="menuitem" onClick={() => { setMenu(false); dispatch({ type: 'logout' }); go('/') }}><Icon name="logout" /> Log out</button>
+            <button role="menuitem" onClick={() => { setMenu(false); signOutGoogle(); dispatch({ type: 'logout' }); go('/') }}><Icon name="logout" /> Log out</button>
           </div>
         )}
       </div>
