@@ -31,9 +31,9 @@ function StagePath({ story, compact }) {
   const current = end || story.stage
   return (
     <ol className={`stage-path ${compact ? 'compact' : ''}`} aria-label={`Deal stage: ${current}`}>
-      {steps.map((s) => {
+      {steps.map((s, n) => {
         const on = reached.has(s) || s === current
-        return <li key={s} className={`${on ? 'on' : ''} ${s === current ? 'now' : ''} ${s === 'Lost' ? 'lost' : ''}`}><span>{s}</span></li>
+        return <li key={s} style={{ '--i': n }} className={`${on ? 'on' : ''} ${s === current ? 'now' : ''} ${s === 'Lost' ? 'lost' : ''}`}><span>{s}</span></li>
       })}
     </ol>
   )
@@ -104,13 +104,28 @@ export function StoriesPage() {
         {active && <button className="btn btn-ghost btn-sm" onClick={() => set(EMPTY_FILTERS)}>Clear filters</button>}
       </div>
       <div className="pad story-grid-wrap">
+        <section className="story-list-hero" aria-label="Summary">
+          <img src={CHAPTER_META.Open.image} alt="" aria-hidden="true" className="slh-art" />
+          <div className="slh-text">
+            <p className="slh-kicker">Case stories</p>
+            <p className="slh-title">Every client’s journey, told scene by scene</p>
+            <div className="slh-counts">
+              <span className="slh-count open"><strong>{counts.open}</strong> in progress</span>
+              <span className="slh-count won"><strong>{counts.won}</strong> won</span>
+              <span className="slh-count lost"><strong>{counts.lost}</strong> lost</span>
+            </div>
+          </div>
+        </section>
         {list.length ? (
           <div className="story-grid">
-            {list.map((s) => (
-              <article key={s.account.id} className={`story-card ${s.outcome}`} aria-label={`${s.account.name} story`}>
+            {list.map((s, n) => (
+              <article key={s.account.id} className={`story-card ${s.outcome}`} style={{ '--i': n }} aria-label={`${s.account.name} story`}>
                 <button className="story-card-img" onClick={() => go(`/stories/${s.account.id}`)} aria-label={`Open ${s.account.name} story`}>
                   <img src={cardImage(s)} alt="" loading="lazy" />
+                  <span className="story-card-shade" aria-hidden="true" />
                   <OutcomePill outcome={s.outcome} />
+                  <span className="story-card-result" aria-hidden="true">{s.opp ? <strong>{formatINR(s.opp.value)}</strong> : null}<span>{plural(s.days, 'day')}</span></span>
+                  <span className="story-card-play" aria-hidden="true"><Icon name="play" size={12} /></span>
                 </button>
                 <div className="story-card-body">
                   <h2><a href={`#/stories/${s.account.id}`}>{s.account.name}</a></h2>
@@ -119,7 +134,7 @@ export function StoriesPage() {
                   <p className="muted fine-inline">{s.opp ? `${formatINR(s.opp.value)} · ` : ''}{plural(s.days, 'day')} · {plural(talk(s), 'moment')} · {plural(s.signals.filter((x) => x.kind === 'risk').length, 'warning sign')}</p>
                   <div className="row gap-sm wrap story-chans">
                     {STORY_CHANNELS.filter((c) => c.key !== 'stage' && s.byChannel[c.key]).map((c) => (
-                      <span key={c.key} className="chan-chip" title={c.label}><Icon name={c.icon} size={11} /> {s.byChannel[c.key]}</span>
+                      <span key={c.key} className={`chan-chip ch-${c.key}`} title={c.label}><Icon name={c.icon} size={11} /> {s.byChannel[c.key]}</span>
                     ))}
                   </div>
                   <div className="row gap">
@@ -180,24 +195,25 @@ export function StoryBoard({ id, autoplay }) {
       </header>
       <div className="story-scroll">
         <section className={`story-hero ${story.outcome}`}>
+          <img className="story-hero-img" src={finalImage(story)} alt="" />
+          <span className="story-hero-shade" aria-hidden="true" />
           <div className="story-hero-text">
             <OutcomePill outcome={story.outcome} />
             <h2 className="story-title">{story.headline}</h2>
             <p className="muted">{story.opp ? `${story.opp.name} · ${formatINR(story.opp.value)} · ` : ''}owner {story.account.owner} · {day(story.first)} to {story.outcome === 'open' ? 'today' : day(story.lastAt)}</p>
             <div className="story-figs">
-              <div><strong>{story.days}</strong><span>days</span></div>
-              <div><strong>{talk(story)}</strong><span>moments</span></div>
-              <div><strong>{story.people.length}</strong><span>people</span></div>
-              <div><strong>{risks.length}</strong><span>warning signs</span></div>
+              <div style={{ '--i': 0 }}><strong>{story.days}</strong><span>days</span></div>
+              <div style={{ '--i': 1 }}><strong>{talk(story)}</strong><span>moments</span></div>
+              <div style={{ '--i': 2 }}><strong>{story.people.length}</strong><span>people</span></div>
+              <div style={{ '--i': 3 }} className={risks.length ? 'warn' : ''}><strong>{risks.length}</strong><span>warning signs</span></div>
             </div>
             <StagePath story={story} />
           </div>
-          <img className="story-hero-img" src={finalImage(story)} alt="" />
         </section>
 
         <div className="story-filters inline" aria-label="Filter this story">
           {STORY_CHANNELS.filter((c) => c.key !== 'stage').map((c) => (
-            <button key={c.key} className={`chan-toggle ${channels.includes(c.key) ? 'on' : ''}`} aria-pressed={channels.includes(c.key)} disabled={!story.byChannel[c.key]} onClick={() => toggle(c.key)}>
+            <button key={c.key} className={`chan-toggle ch-${c.key} ${channels.includes(c.key) ? 'on' : ''}`} aria-pressed={channels.includes(c.key)} disabled={!story.byChannel[c.key]} onClick={() => toggle(c.key)}>
               <Icon name={c.icon} size={12} /> {c.label} <span className="muted">{story.byChannel[c.key]}</span>
             </button>
           ))}
@@ -210,7 +226,8 @@ export function StoryBoard({ id, autoplay }) {
           {story.chapters.map((c, ci) => {
             const evs = shown(c)
             return (
-              <li key={ci} className={`frame stage-${c.stage.toLowerCase()}`}>
+              <li key={ci} className={`frame stage-${c.stage.toLowerCase()}`} style={{ '--i': ci }}>
+                <span className="frame-node" aria-hidden="true">{c.index}</span>
                 <button className="frame-img" onClick={() => setPlayer(ci)} aria-label={`Play from scene ${c.index}: ${c.title}`}>
                   <img src={c.image} alt="" loading="lazy" />
                   <span className="frame-play"><Icon name="play" size={12} /></span>
@@ -252,6 +269,10 @@ export function StoryBoard({ id, autoplay }) {
         </ol>
 
         <section className={`ending ${story.outcome}`} aria-label={story.outcome === 'lost' ? 'Why we lost' : story.outcome === 'won' ? 'What made it work' : 'Where things stand'}>
+          <div className="ending-art" aria-hidden="true">
+            <img src={finalImage(story)} alt="" loading="lazy" />
+            {story.outcome === 'won' && <span className="confetti">{Array.from({ length: 14 }, (_, k) => <i key={k} style={{ '--k': k }} />)}</span>}
+          </div>
           {story.outcome === 'lost' && (
             <>
               <h2>Why we lost</h2>
@@ -375,10 +396,11 @@ function StoryPlayer({ story, filters, startChapter, onClose }) {
         </div>
         <button className="icon-btn" aria-label="Close story player" onClick={onClose}><Icon name="x" /></button>
       </div>
+      <img className="player-backdrop" src={image} alt="" aria-hidden="true" key={`bg-${image}`} />
       <div className="player-stage">
         <div className="player-visual">
-          <img src={image} alt="" />
-          <div className="player-scene">
+          <img src={image} alt="" key={image} />
+          <div className="player-scene" key={step.type === 'end' ? 't-end' : `t-${step.ci}`}>
             {step.type === 'end'
               ? <><span className="scene">The ending</span><h2>{story.headline}</h2></>
               : <><span className="scene">Scene {chapter.index} of {story.chapters.length}</span><h2>{chapter.title}</h2><span className="muted">{day(chapter.start)}</span></>}
