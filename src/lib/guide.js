@@ -6,15 +6,12 @@ export const NAV_HINTS = {
   '/messages': 'Customer emails and WhatsApp messages the assistant drafted. Nothing is sent until you approve it here. Approved messages with a send time wait under Scheduled.',
   '/outreach': 'Automatic reminder emails to clients (meetings, quiet deals, proposals, check-ins) and festive greetings for Indian and international festivals. Certis drafts them; you approve each one in Messages.',
   '/stories': 'Replay a client’s journey as a storyboard: every email, chat, call, meeting and stage change in order, with the warning signs and how it ended.',
-  '/rivals': 'See how rivals such as Deloitte, Accenture, EY, TCS and Infosys win deals like yours (synthetic data), move by move and by day, plus the edge cases to watch and a counter-move you can draft.',
   '/dashboards': 'Key reports: lead sources, closures by source, the sales leaderboard, funnel and forecast, win and loss, sales cycles, and a private sales-cost report. Plus your pipeline and this week’s activity.',
   '/dashboards/cycles': 'How long deals take to close in each industry, stage by stage. Estimate a close date and see which open deals are running long.',
-  '/learn': 'Articles and playbooks to learn from, plus a training plan and readiness check for each upcoming call.',
   '/resources': 'Plan the people a client project needs: add the client and project, list the roles, and assign employees who are free. Shows cost against the deal and any double booking.',
-  '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company and contact) from any of them.',
-  '/tasks': 'Your to-dos and follow-ups with due dates. The assistant can create them from a meeting.',
-  '/meetings': 'Past and upcoming meetings, with notes, recaps and next steps.',
-  '/notes': 'Notes you or the assistant wrote, linked to accounts and people.',
+  '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company if needed) from any of them.',
+  '/tasks': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings. The assistant can turn meeting notes into tasks.',
+  '/meetings': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings.',
   '/chat': 'The full chat view. Start a conversation with the assistant. Ask about your pipeline, or have it draft messages and update records.',
 }
 
@@ -38,7 +35,7 @@ export const TOUR_STEPS = [
     what: 'Opportunities is your home. Switch between your deals, the people you sell to and their companies here.',
     steps: [
       'Deals lists every opportunity. People and Companies list who you sell to.',
-      '“Create opportunity” adds a deal, and can add a new company and contact person in the same form.',
+      '“Create opportunity” adds a deal, and can add a new company in the same form.',
       '“Create person” adds someone on their own. Open any company to see its deals, emails and meetings.',
     ],
   },
@@ -77,27 +74,19 @@ export const TOUR_STEPS = [
     ],
   },
   {
-    id: 'rivals', target: '.rv-board', route: '/rivals', title: 'Learn how rivals win',
-    what: 'The Rival playbook ranks who beats us (Deloitte, Accenture, EY, TCS, Infosys, or no decision) on synthetic data.',
+    id: 'resources', target: '[data-nav="/resources"]', route: '/resources', title: 'Plan your team',
+    what: 'Enablement holds Resourcing: plan the people a client project needs.',
     steps: [
-      'Pick a rival on the left to see its playbook: its moves in order, the warning signs and what works against it.',
-      'Open an open deal’s playbook to see the rival’s timeline and draft a counter-move. Drafts wait in Messages.',
-      'Case story, also under Insights, replays a client’s journey scene by scene.',
+      'Add the client and project, list the roles, and assign people who are free.',
+      'It checks the team’s cost against the deal and flags double bookings.',
+      'Case story, under Insights, replays a client’s journey scene by scene.',
     ],
   },
   {
-    id: 'learn', target: '[data-nav="/learn"]', route: '/learn', title: 'Train before a call',
-    what: 'Enablement holds the Knowledge base and Resourcing.',
+    id: 'work', target: '.rec-switch', route: '/tasks', title: 'Tasks & meetings, then Outreach',
+    what: 'My work holds your day: Tasks & meetings on one page, and Outreach.',
     steps: [
-      'Each open deal gets a short training plan and a readiness check. The ring shows how much you have read.',
-      'Resourcing plans the team for a won project and checks the cost against the deal.',
-    ],
-  },
-  {
-    id: 'work', target: '[data-nav="/outreach"]', route: '/outreach', title: 'My work, now with Outreach',
-    what: 'My work holds your day: Tasks, Meetings, Notes, and Outreach, which moved in here.',
-    steps: [
-      'Tasks and Meetings open with today’s count and what is overdue.',
+      'Switch between Tasks and Meetings at the top. Each shows today’s count and what is overdue or next.',
       'Outreach drafts automatic reminders and festive greetings for your clients.',
     ],
   },

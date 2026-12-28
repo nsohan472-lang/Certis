@@ -15,18 +15,18 @@ import { dismissTourPrompt, startTour, useTour } from './Guide.jsx'
 export const NAV_COLOR = {
   '/notifications': '#b45309', '/messages': '#0f766e', '/outreach': '#0284c7',
   '/accounts': '#2563eb', '/opportunities': '#059669', '/contacts': '#7c3aed',
-  '/dashboards': '#4f46e5', '/dashboards/cycles': '#0891b2', '/stories': '#c026d3', '/rivals': '#e11d48',
-  '/learn': '#0d9488', '/resources': '#c2410c',
-  '/tasks': '#16a34a', '/meetings': '#0369a1', '/notes': '#a16207',
+  '/dashboards': '#4f46e5', '/dashboards/cycles': '#0891b2', '/stories': '#c026d3',
+  '/resources': '#c2410c',
+  '/tasks': '#16a34a', '/meetings': '#0369a1',
   '/chat': '#2b2f77', '/settings': '#52525b', '/deleted': '#b42318',
 }
 export const colorFor = (path) => NAV_COLOR[path] || '#4f46e5'
 
 // The menu groups. Each item: [path, icon, label].
 export const NAV_GROUPS = [
-  { id: 'insights', label: 'Insights', icon: 'chart', color: '#7c3aed', items: [['/dashboards', 'chart', 'Dashboards'], ['/dashboards/cycles', 'clock', 'Sales cycles'], ['/stories', 'film', 'Case story'], ['/rivals', 'target', 'Rival playbook']] },
-  { id: 'enable', label: 'Enablement', icon: 'spark', color: '#0d9488', items: [['/learn', 'book', 'Knowledge base'], ['/resources', 'briefcase', 'Resourcing']] },
-  { id: 'work', label: 'My work', icon: 'check', color: '#b45309', items: [['/tasks', 'check', 'Tasks'], ['/meetings', 'calendar', 'Meetings'], ['/notes', 'note', 'Notes'], ['/outreach', 'mail', 'Outreach']] },
+  { id: 'insights', label: 'Insights', icon: 'chart', color: '#7c3aed', items: [['/dashboards', 'chart', 'Dashboards'], ['/dashboards/cycles', 'clock', 'Sales cycles'], ['/stories', 'film', 'Case story']] },
+  { id: 'enable', label: 'Enablement', icon: 'spark', color: '#0d9488', items: [['/resources', 'briefcase', 'Resourcing']] },
+  { id: 'work', label: 'My work', icon: 'check', color: '#b45309', items: [['/tasks', 'check', 'Tasks & meetings'], ['/outreach', 'mail', 'Outreach']] },
 ]
 export const groupOf = (path) => NAV_GROUPS.find((g) => g.items.some(([p]) => p === path))?.id
 
@@ -35,6 +35,7 @@ export const groupOf = (path) => NAV_GROUPS.find((g) => g.items.some(([p]) => p 
 export function navPathOf(route) {
   const [, section = 'accounts', id] = route.split('/')
   if (section === 'accounts' || section === 'contacts' || section === 'people' || section === 'opportunities' || !section) return '/opportunities'
+  if (section === 'meetings' || section === 'tasks') return '/tasks'
   if (section === 'dashboards') return id === 'cycles' ? '/dashboards/cycles' : '/dashboards'
   return `/${section}`
 }

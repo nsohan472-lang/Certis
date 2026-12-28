@@ -83,9 +83,13 @@ export function BackButton({ onBack }) {
 // ---------- Companies / People: one tab, two views ----------
 // Deals | People | Companies: the three views of the Opportunities tab.
 export function OppsSwitch({ active, deals, people, companies }) {
-  const views = [['deals', '#/opportunities', 'rings', 'Deals', deals], ['people', '#/contacts', 'person', 'People', people], ['companies', '#/accounts', 'building', 'Companies', companies]]
+  return <ViewSwitch label="Opportunities views" active={active} views={[['deals', '#/opportunities', 'rings', 'Deals', deals], ['people', '#/contacts', 'person', 'People', people], ['companies', '#/accounts', 'building', 'Companies', companies]]} />
+}
+
+// A row of view links inside a page hero. Each view: [key, href, icon, label, count].
+export function ViewSwitch({ label, active, views }) {
   return (
-    <nav className="rec-switch" aria-label="Opportunities views">
+    <nav className="rec-switch" aria-label={label}>
       {views.map(([k, href, ic, label, n]) => (
         <a key={k} href={href} className={active === k ? 'on' : ''} aria-current={active === k ? 'page' : undefined}><Icon name={ic} size={13} /> {label} <span className="rec-n">{n}</span></a>
       ))}

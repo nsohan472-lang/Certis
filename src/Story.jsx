@@ -1,12 +1,11 @@
 // Case story: a storyboard of one client's journey, from first contact to the current status,
-// across Gmail, Slack, WhatsApp, calls, meetings, notes and deal-stage changes. It can be played
+// across Gmail, Slack, WhatsApp, calls, meetings and deal-stage changes. It can be played
 // scene by scene. Illustrations were generated with Higgsfield (public/story/).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { go, openPerson, toast, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { formatINR, relTime } from './lib/store.js'
 import { cycleHint } from './Cycles.jsx'
-import { rivalHint } from './Rivals.jsx'
 import { PlanResources } from './Resources.jsx'
 import { CHANNEL_LABEL, CHAPTER_META, STAGE_PATH, STORY_CHANNELS, buildStory, matchesEvent, storyText } from './lib/story.js'
 
@@ -148,7 +147,7 @@ export function StoriesPage() {
         ) : (
           <div className="empty-block"><Icon name="film" size={24} /><strong>No client stories match these filters</strong><button className="btn btn-sm" onClick={() => set(EMPTY_FILTERS)}>Clear filters</button></div>
         )}
-        <p className="fine">Sample clients and messages are synthetic. Gmail, Slack and WhatsApp history is simulated as if synced; anything you do in Certis (approved messages, calls, meetings, notes, stage changes) joins the story live.</p>
+        <p className="fine">Sample clients and messages are synthetic. Gmail, Slack and WhatsApp history is simulated as if synced; anything you do in Certis (approved messages, calls, meetings, stage changes) joins the story live.</p>
       </div>
     </div>
   )
@@ -306,15 +305,6 @@ export function StoryBoard({ id, autoplay }) {
                   <p className="cy-hint">
                     <Icon name="clock" size={12} /> {h.domain} deals take about <strong>{h.median} days</strong> to close. This one is on day {h.daysOpen}; likely close {day(h.likely)}.{' '}
                     <a href="#/dashboards/cycles">See sales cycles</a>
-                  </p>
-                ) : null
-              })()}
-              {(() => {
-                const r = rivalHint(state, id, Math.max(now, Date.now()))
-                return r ? (
-                  <p className="cy-hint">
-                    <Icon name="target" size={12} /> Likely rival: <strong>{r.label}</strong>, which won {r.n} of {r.lost} similar deals we lost.{r.seen ? ` ${r.seen} warning sign${r.seen === 1 ? '' : 's'} already showing.` : ''}{' '}
-                    <a href={`#/rivals/${id}`}>Open the rival playbook</a>
                   </p>
                 ) : null
               })()}

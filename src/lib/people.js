@@ -183,8 +183,6 @@ export function recapFor(state, contactId, now = Date.now()) {
   if (past) items.push({ text: `Last meeting notes: ${past.notes.split('\n')[0]}`, source: 'meeting' })
   const open = state.tasks.filter((t) => !t.done && (t.contactId === contactId || (c.accountId && t.accountId === c.accountId)))
   if (open.length) items.push({ text: `${open.length} open task${open.length === 1 ? '' : 's'}: ${open.slice(0, 2).map((t) => t.title).join('; ')}.`, source: 'task' })
-  const notes = state.notes.filter((n) => n.contactId === contactId || (c.accountId && n.accountId === c.accountId))
-  if (notes.length) items.push({ text: `Note: ${notes[notes.length - 1].body || notes[notes.length - 1].title}`, source: 'note' })
   if (c.custom?.fld_next) items.push({ text: `Next step on record: ${c.custom.fld_next}.`, source: 'field' })
   return items
 }

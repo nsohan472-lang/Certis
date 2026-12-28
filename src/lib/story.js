@@ -1,4 +1,4 @@
-// Case story: one client's history across Gmail, Slack, WhatsApp, calls, meetings, notes and
+// Case story: one client's history across Gmail, Slack, WhatsApp, calls, meetings and
 // deal-stage changes, turned into chapters (one per deal stage), warning signs and an outcome.
 // Pure functions only. All clients, people, messages and numbers are synthetic; phone numbers use
 // the +91 00000 range. "Gmail", "Slack" and "WhatsApp" events are seeded here as if synced from
@@ -13,7 +13,6 @@ export const STORY_CHANNELS = [
   { key: 'whatsapp', label: 'WhatsApp', icon: 'whatsapp' },
   { key: 'call', label: 'Calls', icon: 'phone' },
   { key: 'meeting', label: 'Meetings', icon: 'calendar' },
-  { key: 'note', label: 'Notes', icon: 'note' },
   { key: 'stage', label: 'Deal stage', icon: 'rings' },
 ]
 export const CHANNEL_LABEL = Object.fromEntries(STORY_CHANNELS.map((c) => [c.key, c.label]))
@@ -132,7 +131,7 @@ export function seedStory(now, owner) {
 const INT_CHANNEL = { email: 'gmail', whatsapp: 'whatsapp', call: 'call' }
 
 // Every event for a client: seeded channel history plus what happens live in Certis
-// (approved emails and WhatsApp messages, logged calls, meetings, notes, stage moves).
+// (approved emails and WhatsApp messages, logged calls, meetings, stage moves).
 export function storyEventsFor(state, accountId) {
   const people = state.contacts.filter((c) => c.accountId === accountId)
   const ids = new Set(people.map((c) => c.id))
@@ -144,9 +143,6 @@ export function storyEventsFor(state, accountId) {
     })),
     ...state.meetings.filter((m) => m.accountId === accountId).map((m) => ({
       id: m.id, accountId, at: m.start, channel: 'meeting', direction: 'out', from: m.attendees?.[0] || '', to: (m.attendees || []).slice(1).join(', '), title: m.title, body: m.notes || '', live: true,
-    })),
-    ...state.notes.filter((n) => n.accountId === accountId).map((n) => ({
-      id: n.id, accountId, at: n.createdAt, channel: 'note', direction: 'internal', from: '', title: n.title, body: n.body, live: true,
     })),
     ...state.activity.filter((e) => e.accountId === accountId).map((e) => {
       const m = /^moved "(.+)" to (\w+)$/.exec(e.text)

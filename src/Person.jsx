@@ -1,4 +1,4 @@
-// The person panel (details, interactions, notes, tasks), and the modals around a person:
+// The person panel (details, interactions, tasks), and the modals around a person:
 // create person, email / WhatsApp drafts (approval required), log a call, recap consent,
 // new custom field, delete field.
 import { useEffect, useState } from 'react'
@@ -47,7 +47,7 @@ export function PersonPage({ id }) {
   return <div className="person-page"><PersonPanel id={id} page /></div>
 }
 
-const TABS = ['Details', 'Interactions', 'Notes', 'Tasks']
+const TABS = ['Details', 'Interactions', 'Tasks']
 
 function PersonPanel({ id, onClose, page }) {
   const state = useStore()
@@ -67,9 +67,8 @@ function PersonPanel({ id, onClose, page }) {
   const ctx = null // groups were removed from the app
   const first = c.name.split(' ')[0]
   const interactions = state.interactions.filter((i) => i.contactId === id)
-  const notes = state.notes.filter((n) => n.contactId === id)
   const tasks = state.tasks.filter((t) => t.contactId === id)
-  const counts = { Interactions: interactions.length, Notes: notes.length, Tasks: tasks.filter((t) => !t.done).length }
+  const counts = { Interactions: interactions.length, Tasks: tasks.filter((t) => !t.done).length }
   const company = contactCompany(state, c)
   const recapOn = state.recapEnabled && state.recaps[id]
 
@@ -132,7 +131,6 @@ function PersonPanel({ id, onClose, page }) {
       <div className="person-body">
         {tab === 'Details' && <DetailsTab c={c} ctx={ctx} now={now} setModal={setModal} />}
         {tab === 'Interactions' && <InteractionsTab c={c} interactions={interactions} now={now} />}
-        {tab === 'Notes' && <NotesTab c={c} notes={notes} now={now} />}
         {tab === 'Tasks' && <TasksTab c={c} tasks={tasks} now={now} />}
       </div>
 
@@ -443,31 +441,6 @@ function InteractionsTab({ c, interactions, now }) {
   )
 }
 
-function NotesTab({ c, notes, now }) {
-  const [body, setBody] = useState('')
-  const add = () => {
-    const v = body.trim()
-    if (!v) return
-    dispatch({ type: 'createRecord', kind: 'note', record: { title: v.split('\n')[0].slice(0, 48), body: v, contactId: c.id, accountId: c.accountId || null } })
-    setBody('')
-    toast('Note added')
-  }
-  return (
-    <div>
-      <div className="note-box">
-        <label htmlFor="person-note" className="sr-only">Write a note</label>
-        <textarea id="person-note" rows={3} placeholder={`Write a note about ${c.name.split(' ')[0]}…`} value={body} onChange={(e) => setBody(e.target.value)} />
-        <div className="row between"><span className="muted fine-inline">Visible to your team</span><button className="btn btn-sm btn-primary" disabled={!body.trim()} onClick={add}>Add note</button></div>
-      </div>
-      {notes.length ? [...notes].reverse().map((n) => (
-        <div key={n.id} className="note-item"><pre className="notes">{n.body}</pre><span className="muted">{relTime(n.createdAt, now)}</span></div>
-      )) : (
-        <div className="empty-block"><Icon name="note" size={22} /><strong>Add a note</strong><span className="muted">Track anything useful about this person</span></div>
-      )}
-    </div>
-  )
-}
-
 function TasksTab({ c, tasks, now }) {
   const [title, setTitle] = useState('')
   const [due, setDue] = useState('')
@@ -566,7 +539,7 @@ function EnableRecapModal({ onClose, onEnable }) {
   return (
     <Modal title="Enable recap assistant" icon="spark" onClose={onClose}>
       <div className="recap-consent">
-        <p>The recap assistant turns your notes, meetings, tasks and messages on a person into a short recap, so you have context before you reach out.</p>
+        <p>The recap assistant turns your meetings, tasks and messages on a person into a short recap, so you have context before you reach out.</p>
         <ul className="muted">
           <li>It reads only records already in Certis.</li>
           <li>It never contacts the person or changes their record.</li>

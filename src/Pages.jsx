@@ -8,7 +8,7 @@ import { contactCompany } from './lib/people.js'
 import { PlanResources } from './Resources.jsx'
 import { planFor } from './lib/resources.js'
 import { MascotStill, celebrate, setMascotEnabled, useMascotEnabled } from './Mascot.jsx'
-import { PageHero, shortINR } from './Flair.jsx'
+import { PageHero, ViewSwitch, shortINR } from './Flair.jsx'
 import { OppsHero } from './Accounts.jsx'
 import { OppsActions } from './RecordModal.jsx'
 
@@ -120,6 +120,15 @@ export function ContactsPage() {
   )
 }
 
+// Tasks and meetings are one page in My work, with a switch between the two lists.
+function WorkSwitch({ active }) {
+  const state = useStore()
+  const now = useNow()
+  const openTasks = state.tasks.filter((t) => !t.done).length
+  const upcoming = state.meetings.filter((m) => m.start >= now - 60 * 60 * 1000).length
+  return <ViewSwitch label="Tasks and meetings views" active={active} views={[['tasks', '#/tasks', 'check', 'Tasks', openTasks], ['meetings', '#/meetings', 'calendar', 'Meetings', upcoming]]} />
+}
+
 export function TasksPage() {
   const state = useStore()
   const now = useNow()
@@ -131,10 +140,11 @@ export function TasksPage() {
   const pctDone = state.tasks.length ? Math.round((done.length / state.tasks.length) * 100) : 0
   return (
     <div className="page">
-      <PageHead icon="check" title="Tasks" action={<NewButton kind="task" label="Create task" />} />
+      <PageHead icon="check" title="Tasks & meetings" action={<NewButton kind="task" label="Create task" />} />
       <div className="page-scroll">
-      <PageHero compact art="clipboard" color="#16a34a" kicker="My work" title={open.length ? `${open.length} thing${open.length === 1 ? '' : 's'} to do${overdue ? `, ${overdue} overdue` : ''}` : 'All clear. Nothing to do right now'}
+      <PageHero compact art="clipboard" color="#16a34a" kicker="Tasks & meetings" title={open.length ? `${open.length} thing${open.length === 1 ? '' : 's'} to do${overdue ? `, ${overdue} overdue` : ''}` : 'All clear. Nothing to do right now'}
         stats={[{ label: 'Open', value: open.length }, { label: 'Due today', value: today }, { label: 'Overdue', value: overdue }, { label: 'Done', value: done.length }]}>
+        <WorkSwitch active="tasks" />
         <div className="task-progress" role="img" aria-label={`${pctDone}% of tasks done`}><span style={{ width: `${pctDone}%` }} /><b>{pctDone}% done</b></div>
       </PageHero>
       <div className="pad">
@@ -164,11 +174,13 @@ export function MeetingsPage({ focusId }) {
   )
   return (
     <div className="page">
-      <PageHead icon="calendar" title="Meetings" action={<NewButton kind="meeting" label="Create meeting" />} />
+      <PageHead icon="check" title="Tasks & meetings" action={<NewButton kind="meeting" label="Create meeting" />} />
       <div className="page-scroll">
-      <PageHero compact art="calendar" color="#0369a1" kicker="My work" title={upcoming[0] ? `Next up: ${upcoming[0].title}` : 'No meetings coming up'}
+      <PageHero compact art="calendar" color="#0369a1" kicker="Tasks & meetings" title={upcoming[0] ? `Next up: ${upcoming[0].title}` : 'No meetings coming up'}
         sub={upcoming[0] ? new Date(upcoming[0].start).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : undefined}
-        stats={[{ label: 'Upcoming', value: upcoming.length }, { label: 'Past', value: past.length }, { label: 'With notes', value: state.meetings.filter((m) => m.notes).length }]} />
+        stats={[{ label: 'Upcoming', value: upcoming.length }, { label: 'Past', value: past.length }, { label: 'With notes', value: state.meetings.filter((m) => m.notes).length }]}>
+        <WorkSwitch active="meetings" />
+      </PageHero>
       <div className="pad split">
         <div>
           <h2 className="h-sm">Upcoming</h2>
@@ -185,29 +197,6 @@ export function MeetingsPage({ focusId }) {
             {focus.notes ? <pre className="notes">{focus.notes}</pre> : <p className="muted">No notes yet</p>}
           </div>
         )}
-      </div>
-      </div>
-    </div>
-  )
-}
-
-export function NotesPage({ focusId }) {
-  const state = useStore()
-  const focus = focusId && state.notes.find((n) => n.id === focusId)
-  const linked = new Set(state.notes.map((n) => n.accountId).filter(Boolean)).size
-  return (
-    <div className="page">
-      <PageHead icon="note" title="Notes" action={<NewButton kind="note" label="Create note" />} />
-      <div className="page-scroll">
-      <PageHero compact art="notepad" color="#a16207" kicker="My work" title="What you heard, kept where you can find it"
-        stats={[{ label: 'Notes', value: state.notes.length }, { label: 'Companies covered', value: linked }]} />
-      <div className="pad split">
-        <div>
-          {state.notes.length ? state.notes.map((n) => (
-            <a key={n.id} className={`list-row note-row ${focusId === n.id ? 'focused' : ''}`} href={`#/notes/${n.id}`}><span className="note-ico" aria-hidden="true"><Icon name="note" size={12} /></span> <span className="grow">{n.title}</span> <span className="muted">{accName(state, n.accountId)}</span></a>
-          )) : <p className="muted">No notes yet</p>}
-        </div>
-        {focus && <div className="panel"><h2>{focus.title}</h2>{focus.accountId && <AccLink id={focus.accountId} />}<pre className="notes">{focus.body || 'Empty note'}</pre></div>}
       </div>
       </div>
     </div>
@@ -284,7 +273,7 @@ function MascotSetting() {
     <div className="mascot-setting">
       <MascotStill className="mascot-setting-img" />
       <div className="grow">
-        <label className="check-row"><input type="checkbox" checked={on} onChange={(e) => { setMascotEnabled(e.target.checked); toast(e.target.checked ? 'Certis will celebrate your wins' : 'Certis will stay quiet') }} /> Show Certis when I win a deal, pass a call readiness check or confirm a project team</label>
+        <label className="check-row"><input type="checkbox" checked={on} onChange={(e) => { setMascotEnabled(e.target.checked); toast(e.target.checked ? 'Certis will celebrate your wins' : 'Certis will stay quiet') }} /> Show Certis when I win a deal or confirm a project team</label>
         <button className="btn btn-sm" type="button" onClick={() => celebrate({ key: 'preview', kind: 'won', title: 'Deal won!', body: 'This is how Certis cheers when you close a deal.', force: true })}>Show me</button>
       </div>
     </div>

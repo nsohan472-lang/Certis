@@ -2,7 +2,6 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { reduce, seedState } from './store.js'
 import { winsBetween } from './mascot.js'
-import { prepPlan } from './learn.js'
 
 const NOW = Date.UTC(2026, 11, 26, 6)
 const seeded = () => ({ ...seedState(NOW), user: { name: 'Asha Rao', email: 'asha.rao@example.in' } })
@@ -22,14 +21,10 @@ test('Certis celebrates a deal moving to Won, once, and not other stage moves', 
   assert.deepEqual(winsBetween(demo, lost), [])
 })
 
-test('a passed readiness check and a confirmed team are wins; a failed check, sign-in and reset are not', () => {
-  let s = seeded()
-  const p0 = prepPlan(s, 'acc_kaveri', NOW)
-  const fail = act(s, { type: 'learnReady', accountId: 'acc_kaveri', score: 0, total: p0.check.length })
-  assert.deepEqual(winsBetween(s, fail), [])
-  const pass = act(s, { type: 'learnReady', accountId: 'acc_kaveri', score: p0.check.length, total: p0.check.length })
-  assert.deepEqual(winsBetween(s, pass).map((w) => w.kind), ['ready'])
+test('a confirmed team is a win; a requested team, sign-in and reset are not', () => {
+  const s = seeded()
   const req = act(s, { type: 'setProjectStatus', id: 'prj_sgm', status: 'requested' })
+  assert.deepEqual(winsBetween(s, req), [])
   const conf = act(req, { type: 'setProjectStatus', id: 'prj_sgm', status: 'confirmed' })
   assert.deepEqual(winsBetween(req, conf).map((w) => w.key), ['team:prj_sgm'])
   assert.deepEqual(winsBetween({ ...s, user: null }, s), [], 'signing in is not a win')

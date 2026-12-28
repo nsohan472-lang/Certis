@@ -576,7 +576,7 @@ export function WinLossPage() {
         <Panel id="rp-wr-q" title="Win rate by quarter" sub="With your filters except the date range. The current quarter is still running (*).">
           <Columns label="Win rate by quarter" fmt={pct} items={quarters.map((q) => ({ label: q.label.replace(' to ', '–'), v: q.rate, partial: q.partial, detail: <><strong>{q.label}</strong>: {q.won} won of {q.decided} closed</> }))} />
         </Panel>
-        <p className="muted rp-note">See the Rival playbook for how rivals win deals like these, and Sales cycles for how long each industry takes.</p>
+        <p className="muted rp-note">See Sales cycles for how long each industry takes to close.</p>
       </div>
     </Page>
   )

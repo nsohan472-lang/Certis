@@ -195,7 +195,6 @@ export const SEARCH_GROUPS = [
   { kind: 'contact', label: 'Contact', list: 'contacts', field: 'name' },
   { kind: 'opportunity', label: 'Opportunity', list: 'opportunities', field: 'name' },
   { kind: 'meeting', label: 'Meeting', list: 'meetings', field: 'title' },
-  { kind: 'note', label: 'Note', list: 'notes', field: 'title' },
   { kind: 'task', label: 'Task', list: 'tasks', field: 'title' },
 ]
 

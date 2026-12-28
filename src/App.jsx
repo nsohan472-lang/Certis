@@ -5,13 +5,11 @@ import { search } from './lib/store.js'
 import { ChatView } from './Chat.jsx'
 import { AccountsView } from './Accounts.jsx'
 import { AccountDetail } from './AccountDetail.jsx'
-import { OpportunitiesPage, ContactsPage, TasksPage, MeetingsPage, NotesPage, NotificationsPage, SettingsPage, DeletedPage } from './Pages.jsx'
+import { OpportunitiesPage, ContactsPage, TasksPage, MeetingsPage, NotificationsPage, SettingsPage, DeletedPage } from './Pages.jsx'
 import { PersonOverlay, PersonPage } from './Person.jsx'
 import { DashboardsPage, MessagesPage, SearchPage } from './Extras.jsx'
 import { StoriesPage, StoryBoard } from './Story.jsx'
 import { CyclesPage } from './Cycles.jsx'
-import { RivalDeal, RivalsPage } from './Rivals.jsx'
-import { ArticlePage, LearnPage, PrepPage } from './Learn.jsx'
 import { NewProjectPage, ProjectPage, ResourcesPage } from './Resources.jsx'
 import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_PAGES } from './Reports.jsx'
@@ -28,7 +26,7 @@ export default function App() {
   const route = useRoute()
   const back = useBack(route)
   // Groups, Duplicates and the How-to page were removed; old links land on Opportunities.
-  const gone = /^\/(groups|duplicates|guide)(\/|$)/.test(route)
+  const gone = /^\/(groups|duplicates|guide|rivals|learn|notes)(\/|$)/.test(route)
   useEffect(() => { if (gone) window.location.replace('#/opportunities') }, [gone])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
@@ -39,7 +37,6 @@ export default function App() {
     case 'contacts': page = <ContactsPage />; break
     case 'tasks': page = <TasksPage />; break
     case 'meetings': page = <MeetingsPage focusId={id} />; break
-    case 'notes': page = <NotesPage focusId={id} />; break
     case 'notifications': page = <NotificationsPage />; break
     case 'settings': page = <SettingsPage />; break
     case 'deleted': page = <DeletedPage />; break
@@ -51,10 +48,8 @@ export default function App() {
       page = id === 'cycles' ? <CyclesPage /> : Report ? <Report key={id} /> : <DashboardsPage />
       break
     }
-    case 'rivals': page = id ? <RivalDeal id={id} key={id} /> : <RivalsPage />; break
     case 'outreach': page = id === 'festivals' && sub ? <FestivalCompose festKey={sub} key={sub} /> : <OutreachPage tab={id || 'reminders'} key={id || 'reminders'} />; break
     case 'resources': page = id === 'new' ? <NewProjectPage accountId={sub} oppId={extra} key={`${sub || 'new'}-${extra || ''}`} /> : id ? <ProjectPage id={id} key={id} /> : <ResourcesPage />; break
-    case 'learn': page = id === 'prep' ? <PrepPage accountId={sub} key={sub} /> : id ? <ArticlePage id={id} from={sub} key={`${id}-${sub || ''}`} /> : <LearnPage />; break
     case 'stories': page = id ? <StoryBoard id={id} autoplay={sub === 'play'} key={`${id}-${sub || ''}`} /> : <StoriesPage />; break
     case 'chat': page = <ChatView chatId={id} key={id || 'home'} />; break
     default: page = <OpportunitiesPage />
@@ -323,7 +318,7 @@ function MobileBar() {
   )
 }
 
-const ROUTE_FOR = { account: (r) => `/accounts/${r.id}`, contact: () => '/contacts', opportunity: () => '/opportunities', meeting: (r) => `/meetings/${r.id}`, note: (r) => `/notes/${r.id}`, task: () => '/tasks' }
+const ROUTE_FOR = { account: (r) => `/accounts/${r.id}`, contact: () => '/contacts', opportunity: () => '/opportunities', meeting: (r) => `/meetings/${r.id}`, task: () => '/tasks' }
 
 function SearchBox() {
   const state = useStore()

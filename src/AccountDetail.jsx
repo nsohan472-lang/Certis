@@ -4,10 +4,9 @@ import { dispatch, go, openPerson, toast, useClickOutside, useNow, useStore } fr
 import { Icon } from './icons.jsx'
 import { FUNDING_STAGES, HEADCOUNT_BANDS, REVENUE_BANDS, formatINR, relTime } from './lib/store.js'
 import { CreateOpportunityModal, RecordModal } from './RecordModal.jsx'
-import { prepPlan } from './lib/learn.js'
 import { PlanResources } from './Resources.jsx'
 
-const TABS = ['Overview', 'Contacts', 'Meetings', 'Tasks', 'Notes']
+const TABS = ['Overview', 'Contacts', 'Meetings', 'Tasks']
 
 export function AccountDetail({ id }) {
   const state = useStore()
@@ -29,7 +28,6 @@ export function AccountDetail({ id }) {
   const upcoming = meetings.filter((m) => m.start >= now - 60 * 60 * 1000)
   const tasks = state.tasks.filter((t) => t.accountId === id)
   const openTasks = tasks.filter((t) => !t.done)
-  const notes = state.notes.filter((n) => n.accountId === id)
   const activity = state.activity.filter((e) => e.accountId === id)
 
   const copyLink = async () => { try { await navigator.clipboard.writeText(window.location.href) } catch { /* blocked */ } toast('Link copied') }
@@ -55,12 +53,11 @@ export function AccountDetail({ id }) {
           </div>
           <div className="row gap" ref={createRef}>
             <a className="btn" href={`#/stories/${a.id}`}><Icon name="film" /> Case story</a>
-            {prepPlan(state, a.id, now) && <a className="btn" href={`#/learn/prep/${a.id}`}><Icon name="book" /> Call prep</a>}
             <button className="icon-btn" aria-label="Copy link" onClick={copyLink}><Icon name="link" /></button>
             <button className="btn" aria-haspopup="menu" aria-expanded={createMenu} onClick={() => setCreateMenu((c) => !c)}><Icon name="plus" /> Create</button>
             {createMenu && (
               <div className="menu right" role="menu" style={{ top: 34 }}>
-                {['contact', 'opportunity', 'task', 'note', 'meeting'].map((k) => (
+                {['contact', 'opportunity', 'task', 'meeting'].map((k) => (
                   <button key={k} role="menuitem" onClick={() => { setCreateMenu(false); setModal(k) }}>{k[0].toUpperCase() + k.slice(1)}</button>
                 ))}
               </div>
@@ -104,7 +101,6 @@ export function AccountDetail({ id }) {
           )}
           {tab === 'Meetings' && <TabList items={meetings} empty="No meetings" onNew={() => setModal('meeting')} render={(m) => <a className="list-row" key={m.id} href={`#/meetings/${m.id}`}><Icon name="calendar" size={12} /> {m.title} <span className="muted">{new Date(m.start).toLocaleString('en-IN')}</span></a>} />}
           {tab === 'Tasks' && <TabList items={tasks} empty="No tasks" onNew={() => setModal('task')} render={(t) => <TaskRow key={t.id} t={t} now={now} />} />}
-          {tab === 'Notes' && <TabList items={notes} empty="No notes" onNew={() => setModal('note')} render={(n) => <a className="list-row" key={n.id} href={`#/notes/${n.id}`}><Icon name="note" size={12} /> {n.title}</a>} />}
         </div>
 
       </div>
@@ -132,7 +128,6 @@ export function AccountDetail({ id }) {
         <SideList title="Contacts" items={contacts} empty="No contacts" render={(c) => <button key={c.id} className="list-row row-btn" onClick={() => openPerson(c.id)}><Icon name="person" size={12} /> {c.name}</button>} onAll={() => setTab('Contacts')} />
         <SideList title="Meetings" items={meetings} empty="No meetings" render={(m) => <a key={m.id} className="list-row" href={`#/meetings/${m.id}`}><Icon name="calendar" size={12} /> {m.title}</a>} onAll={() => setTab('Meetings')} />
         <SideList title="Tasks" items={tasks} empty="No tasks" render={(t) => <div key={t.id} className="list-row"><Icon name="check" size={12} /> <span className={t.done ? 'strike' : ''}>{t.title}</span></div>} onAll={() => setTab('Tasks')} />
-        <SideList title="Notes" items={notes} empty="No notes" render={(n) => <a key={n.id} className="list-row" href={`#/notes/${n.id}`}><Icon name="note" size={12} /> {n.title}</a>} onAll={() => setTab('Notes')} />
       </aside>
       {modal === 'opportunity' && <CreateOpportunityModal defaultAccountId={id} onClose={() => setModal(null)} />}
       {modal && modal !== 'opportunity' && <RecordModal kind={modal} accountId={id} onClose={() => setModal(null)} />}
