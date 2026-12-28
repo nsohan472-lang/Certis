@@ -51,7 +51,7 @@ export function SummaryBody({ s, compact = false }) {
           {s.watch.length > 0 && (
             <>
               <h3>Watch</h3>
-              <ul className="sum-watch">{s.watch.map((w) => <li key={w}><span className="sum-w">{w}</span></li>)}</ul>
+              <ul className="sum-watch">{s.watch.map((w) => <li key={w}><Icon name="alert" size={14} /><span className="sum-w">{w}</span></li>)}</ul>
             </>
           )}
         </section>

@@ -1,4 +1,4 @@
-// Shared visual pieces: a colourful page hero with a 3D illustration, numbers that count up, the Back
+// Shared visual pieces: a page hero with a 3D illustration, numbers that count up, the Back
 // button every page gets, the Companies / People switch, and a confetti burst for wins.
 // All motion stops under reduced motion.
 import { useEffect, useState } from 'react'
@@ -28,13 +28,11 @@ export function CountUp({ value, format = (n) => Math.round(n).toLocaleString('e
 // ---------- the page hero ----------
 // art: one of the sticker names in /public/art; image: a full scene picture for the right side.
 // stats: [{ label, value (number), format?, hint?, href? }]
-export function PageHero({ art, image, color = '#4f46e5', kicker, title, sub, stats = [], children, compact = false }) {
+export function PageHero({ art, image, color = '#4f46e5', title, sub, stats = [], children, compact = false }) {
   return (
     <section className={`page-hero${compact ? ' compact' : ''}${image ? ' with-image' : ''}`} style={{ '--hc': color }}>
-      <span className="ph-blob a" aria-hidden="true" /><span className="ph-blob b" aria-hidden="true" />
       {image && <img className="ph-image" src={image} alt="" />}
       <div className="ph-text">
-        {kicker && <p className="ph-kicker">{kicker}</p>}
         <h2 className="ph-title">{title}</h2>
         {sub && <p className="ph-sub">{sub}</p>}
         {stats.length > 0 && (

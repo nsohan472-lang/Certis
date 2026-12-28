@@ -40,6 +40,9 @@ const P = {
   logout: 'M6.5 13.5h-3v-11h3M10 5l3 3-3 3M13 8H6.5',
   tag: 'M2.5 2.5h5l6 6-5 5-6-6zM5 5h.01',
   doc: 'M4 1.5h5.5l2.5 2.5v10.5H4zM9.5 1.5V4H12',
+  star: 'M8 2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.2l-3.6 1.9.7-4L2.2 6.3l4-.6z',
+  tick: 'M3 8.5l3 3 7-7',
+  alert: 'M8 2.5l6 11H2zM8 7v3M8 12h.01',
   spark: 'M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2',
   undo: 'M5 6.5H10a3 3 0 0 1 0 6H7M5 6.5L7.5 4M5 6.5L7.5 9',
   help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01',
@@ -65,9 +68,9 @@ const P = {
   slack: 'M6 2.5a1.2 1.2 0 0 0 0 2.4h1.2V3.7A1.2 1.2 0 0 0 6 2.5zM2.5 6.8h4.7M8.8 2.5v4.7M13.5 9.2H8.8M7.2 13.5V8.8M10 13.5a1.2 1.2 0 0 0 0-2.4H8.8v1.2a1.2 1.2 0 0 0 1.2 1.2zM2.5 9.2h3.3M13.5 6.8h-2.7',
 }
 
-export function Icon({ name, size = 15, className = '', title }) {
+export function Icon({ name, size = 15, className = '', title, filled = false }) {
   return (
-    <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor"
+    <svg className={`icon ${className}`} width={size} height={size} viewBox="0 0 16 16" fill={filled ? 'currentColor' : 'none'} stroke="currentColor"
       strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : 'true'} role={title ? 'img' : undefined}>
       {title && <title>{title}</title>}
       <path d={P[name] || P.dots} />

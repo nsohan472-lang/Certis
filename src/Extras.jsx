@@ -110,7 +110,7 @@ export function MessagesPage() {
         </div>
       </div>
       <div className="pad">
-        <p className="info-bar"><span className="spark">✳</span> Certis never sends a message on its own. Every draft waits here until a person approves it, and each send is logged on the person's record. Drafts with a send time go out at that time once approved; reminder rules and greetings are set in <a href="#/outreach">Outreach</a>.</p>
+        <p className="info-bar"><Icon name="spark" size={12} className="spark" /> Certis never sends a message on its own. Every draft waits here until a person approves it, and each send is logged on the person's record. Drafts with a send time go out at that time once approved; reminder rules and greetings are set in <a href="#/outreach">Outreach</a>.</p>
         {list.length ? list.map((d) => (
           <article key={d.id} className={`draft status-${d.status}`} aria-label={`${d.channel === 'email' ? 'Email' : 'WhatsApp'} to ${name(d.contactId)}`}>
             <div className="draft-head">

@@ -277,7 +277,7 @@ export function OppsHero({ active }) {
     companies: { art: 'building', color: '#2563eb', title: 'The companies you sell to', stats: [{ label: 'Companies', value: state.accounts.length }, { label: 'People', value: state.contacts.length }, pipeline, { label: 'Touchpoints this week', value: week }] },
   }[active]
   return (
-    <PageHero compact art={view.art} color={view.color} kicker="Opportunities" title={view.title} stats={view.stats}>
+    <PageHero compact art={view.art} color={view.color} title={view.title} stats={view.stats}>
       <OppsSwitch active={active} deals={state.opportunities.length} people={state.contacts.length} companies={state.accounts.length} />
     </PageHero>
   )

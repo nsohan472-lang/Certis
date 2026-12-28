@@ -9,7 +9,7 @@ export function winsBetween(prev, next) {
     const was = before.get(o.id)
     if (was && was.stage !== 'Won' && o.stage === 'Won') {
       const acc = (next.accounts || []).find((a) => a.id === o.accountId)
-      out.push({ key: `won:${o.id}`, kind: 'won', title: 'Deal won!', body: `${acc ? `${acc.name}: ` : ''}${o.name}, ${lakh(o.value)}. That is a winning call.`, oppId: o.id })
+      out.push({ key: `won:${o.id}`, kind: 'won', title: 'Deal won', body: `${acc ? `${acc.name}: ` : ''}${o.name}, ${lakh(o.value)}. That is a winning call.`, oppId: o.id })
     }
   }
   return out

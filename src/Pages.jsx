@@ -183,7 +183,7 @@ export function TasksPage() {
     <div className="page">
       <PageHead icon="check" title="Tasks & meetings" action={<NewButton kind="task" label="Create task" />} />
       <div className="page-scroll">
-      <PageHero compact art="clipboard" color="#16a34a" kicker="Tasks & meetings" title={open.length ? `${open.length} thing${open.length === 1 ? '' : 's'} to do${overdue ? `, ${overdue} overdue` : ''}` : 'All clear. Nothing to do right now'}
+      <PageHero compact art="clipboard" color="#16a34a" title={open.length ? `${open.length} thing${open.length === 1 ? '' : 's'} to do${overdue ? `, ${overdue} overdue` : ''}` : 'All clear. Nothing to do right now'}
         stats={[{ label: 'Open', value: open.length }, { label: 'Due today', value: today }, { label: 'Overdue', value: overdue }, { label: 'Done', value: done.length }]}>
         <WorkSwitch active="tasks" />
         <div className="task-progress" role="img" aria-label={`${pctDone}% of tasks done`}><span style={{ width: `${pctDone}%` }} /><b>{pctDone}% done</b></div>
@@ -217,7 +217,7 @@ export function MeetingsPage({ focusId }) {
     <div className="page">
       <PageHead icon="check" title="Tasks & meetings" action={<NewButton kind="meeting" label="Create meeting" />} />
       <div className="page-scroll">
-      <PageHero compact art="calendar" color="#0369a1" kicker="Tasks & meetings" title={upcoming[0] ? `Next up: ${upcoming[0].title}` : 'No meetings coming up'}
+      <PageHero compact art="calendar" color="#0369a1" title={upcoming[0] ? `Next up: ${upcoming[0].title}` : 'No meetings coming up'}
         sub={upcoming[0] ? new Date(upcoming[0].start).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : undefined}
         stats={[{ label: 'Upcoming', value: upcoming.length }, { label: 'Past', value: past.length }, { label: 'With notes', value: state.meetings.filter((m) => m.notes).length }]}>
         <WorkSwitch active="meetings" />
@@ -294,7 +294,7 @@ function MascotSetting() {
       <MascotStill className="mascot-setting-img" />
       <div className="grow">
         <label className="check-row"><input type="checkbox" checked={on} onChange={(e) => { setMascotEnabled(e.target.checked); toast(e.target.checked ? 'Certis will celebrate your wins' : 'Certis will stay quiet') }} /> Show Certis when I win a deal</label>
-        <button className="btn btn-sm" type="button" onClick={() => celebrate({ key: 'preview', kind: 'won', title: 'Deal won!', body: 'This is how Certis cheers when you close a deal.', force: true })}>Show me</button>
+        <button className="btn btn-sm" type="button" onClick={() => celebrate({ key: 'preview', kind: 'won', title: 'Deal won', body: 'This is how Certis cheers when you close a deal.', force: true })}>Show me</button>
       </div>
     </div>
   )

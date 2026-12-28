@@ -117,7 +117,7 @@ function PersonPanel({ id, onClose, page }) {
       </div>
 
       {recapOn ? <RecapBox contact={c} at={state.recaps[id]} now={now} /> : (
-        <button className="recap-link" onClick={showRecap}><span className="spark">✳</span> See the latest recap on {first}</button>
+        <button className="recap-link" onClick={showRecap}><Icon name="spark" size={12} className="spark" /> See the latest recap on {first}</button>
       )}
 
       <div className="tabs person-tabs" role="tablist">
@@ -155,7 +155,7 @@ function RecapBox({ contact, at, now }) {
   return (
     <section className="recap" aria-label="Recap">
       <button className="recap-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="spark">✳</span> Recap <span className="muted">· updated {relTime(at, now)}</span> <Icon name={open ? 'down' : 'chevron'} size={12} />
+        <Icon name="spark" size={12} className="spark" /> Recap <span className="muted">· updated {relTime(at, now)}</span> <Icon name={open ? 'down' : 'chevron'} size={12} />
       </button>
       {open && (
         <>
@@ -367,9 +367,9 @@ function MultiValue({ c, primaryKey, altKey, label, validate, invalid }) {
         <div key={val} className="multi-row">
           <span className="truncate">{val}</span>
           {i === 0
-            ? <span className="star on" title={`Primary ${label.toLowerCase()}`} aria-label={`Primary ${label.toLowerCase()}`}>★</span>
+            ? <span className="star on" title={`Primary ${label.toLowerCase()}`} role="img" aria-label={`Primary ${label.toLowerCase()}`}><Icon name="star" size={13} filled /></span>
             : <>
-              <button className="star" aria-label={`Make ${val} primary`} onClick={() => makePrimary(val)}>☆</button>
+              <button className="star" aria-label={`Make ${val} primary`} onClick={() => makePrimary(val)}><Icon name="star" size={13} /></button>
               <button className="icon-btn tiny" aria-label={`Remove ${val}`} onClick={() => remove(val)}><Icon name="x" size={10} /></button>
             </>}
         </div>
@@ -502,7 +502,7 @@ export function DraftModal({ contact, channel, group, onClose }) {
           {channel === 'email' && (<><label className="field-label" htmlFor="draft-subject">Subject</label><input id="draft-subject" value={subject} onChange={(e) => setSubject(e.target.value)} /></>)}
           <label className="field-label" htmlFor="draft-body">Message</label>
           <textarea id="draft-body" rows={6} value={body} onChange={(e) => setBody(e.target.value)} />
-          <p className="fine"><span className="spark">✳</span> Certis drafted this from your records. Nothing is sent until you approve it. Sending is simulated in this prototype.</p>
+          <p className="fine"><Icon name="spark" size={12} className="spark" /> Certis drafted this from your records. Nothing is sent until you approve it. Sending is simulated in this prototype.</p>
           <div className="modal-foot">
             <button className="btn btn-ghost" onClick={onClose}>Discard</button>
             <button className="btn" onClick={queue}>Save to Messages</button>

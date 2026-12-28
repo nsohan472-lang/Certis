@@ -141,7 +141,7 @@ function Login() {
         <img className="lh-scene" src="/art/login-hero.jpg" alt="" />
         <span className="lh-shade" aria-hidden="true" />
         <div className="lh-chips" aria-hidden="true">
-          <span className="lh-chip c1"><b className="ok">✓</b> Deal won · ₹3.5L</span>
+          <span className="lh-chip c1"><b className="ok"><Icon name="tick" size={11} /></b> Deal won · ₹3.5L</span>
           <span className="lh-chip c2"><b>3</b> follow-ups drafted</span>
           <span className="lh-chip c3"><b>11:00</b> Rollout review</span>
         </div>

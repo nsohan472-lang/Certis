@@ -106,7 +106,6 @@ export function StoriesPage() {
         <section className="story-list-hero" aria-label="Summary">
           <img src={CHAPTER_META.Open.image} alt="" aria-hidden="true" className="slh-art" />
           <div className="slh-text">
-            <p className="slh-kicker">Case stories</p>
             <p className="slh-title">Every client’s journey, told scene by scene</p>
             <div className="slh-counts">
               <span className="slh-count open"><strong>{counts.open}</strong> in progress</span>

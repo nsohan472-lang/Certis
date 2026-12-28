@@ -81,7 +81,7 @@ function Celebration({ c, onClose }) {
           : <video src={c.kind === 'hello' ? HELLO_VIDEO : MASCOT_VIDEO} poster={MASCOT_IMG} autoPlay muted playsInline preload="auto" />}
       </div>
       <div className="mascot-copy">
-        <p className="mascot-name">{c.kind === 'won' ? '🎉 Certis' : 'Certis'}</p>
+        <p className="mascot-name">Certis</p>
         <p className="mascot-title">{c.title}</p>
         <p className="mascot-body">{c.body}</p>
         {c.action && (
@@ -110,7 +110,7 @@ export function MascotStill({ className = '' }) {
 
 // Certis is always in the sidebar, so the user can see the mascot before the first win.
 // Clicking it says hello in the same pop-up the wins use.
-const HELLO = { key: 'hello', kind: 'hello', title: 'Hi, I’m Certis!', body: 'I cheer when you win a deal. Mark a deal as Won to see me celebrate.', force: true }
+const HELLO = { key: 'hello', kind: 'hello', title: 'Hi, I’m Certis', body: 'I cheer when you win a deal. Mark a deal as Won to see me celebrate.', force: true }
 export function CertisBuddy({ compact = false }) {
   const on = useMascotEnabled()
   if (compact) {
@@ -131,10 +131,10 @@ export function CertisBuddy({ compact = false }) {
   )
 }
 
-// A friendly hello right after a real Google sign-in ("Welcome, Asha!"). Respects the Settings switch.
+// A friendly hello right after a real Google sign-in ("Welcome, Asha"). Respects the Settings switch.
 export function welcome(name) {
   const first = (name || '').trim().split(/\s+/)[0]
-  celebrate({ key: 'welcome', kind: 'hello', title: first ? `Welcome, ${first}!` : 'Welcome to Certis!', body: 'Good to see you. Ask me anything with the Certis button at the bottom right, and I will cheer right here when you win a deal.' })
+  celebrate({ key: 'welcome', kind: 'hello', title: first ? `Welcome, ${first}` : 'Welcome to Certis', body: 'Good to see you. Ask me anything with the Certis button at the bottom right, and I will cheer right here when you win a deal.' })
 }
 
 // The waving Certis on the login page: waves once when the page opens, and again when you
@@ -157,7 +157,7 @@ export function LoginMascot({ compact = false }) {
         <video ref={ref} className="login-wave" src={HELLO_VIDEO} autoPlay muted playsInline preload="auto" aria-hidden="true"
           onPlaying={() => setPlaying(true)} onPlay={() => setWaves((n) => n + 1)} />
       )}
-      {waves > 0 && !compact && <span key={waves} className="login-bubble" aria-hidden="true">Hi there! 👋</span>}
+      {waves > 0 && !compact && <span key={waves} className="login-bubble" aria-hidden="true">Hi there</span>}
     </div>
   )
 }

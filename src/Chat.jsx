@@ -187,7 +187,7 @@ export function Message({ m, chatId }) {
   }
   return (
     <div className="msg-agent" aria-busy={m.status === 'working'}>
-      <div className="agent-name"><span className="spark">✳</span> Certis</div>
+      <div className="agent-name"><Icon name="spark" size={12} className="spark" /> Certis</div>
       {m.status === 'working' && !m.steps.length && <div className="muted thinking">Thinking…</div>}
       {m.steps.map((s, i) => (
         <div key={i} className="step"><Icon name="search" size={12} /> {s.done ? <>Retrieved <span className="muted">{s.label}</span></> : 'Retrieving…'}</div>

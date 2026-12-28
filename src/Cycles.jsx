@@ -108,7 +108,7 @@ function CycleChart({ rows, selected, onSelect, race = null }) {
                   </span>
                 )}
               </div>
-              <div className="cy-val">{done && <span className="cy-place" aria-hidden="true">{['🥇', '🥈', '🥉'][order.indexOf(r.key)] || `#${order.indexOf(r.key) + 1}`}</span>}<strong>{r.median} days</strong><span className="muted fine-inline">{r.p25} to {r.p75}</span></div>
+              <div className="cy-val">{done && <span className={`cy-place p${order.indexOf(r.key) + 1}`} aria-hidden="true">{order.indexOf(r.key) + 1}</span>}<strong>{r.median} days</strong><span className="muted fine-inline">{r.p25} to {r.p75}</span></div>
             </div>
           )
         })}
