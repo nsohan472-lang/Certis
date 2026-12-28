@@ -7,6 +7,47 @@ import { FilterRow, ReportFrame, StatCards } from './ReportFrame.jsx'
 import { formatINR } from './lib/store.js'
 import { CYCLE_STAGES, DOMAINS, DOMAIN_LABEL, SIZE_BANDS, STATUS_TEXT, THIN, allDeals, bandOf, cycleStats, domainOf, estimateClose, filterDeals, headlineOf, openDealsCheck, reliable } from './lib/cycles.js'
 
+// Why the report exists and how to use it. Open on a first visit; once folded, it stays folded.
+const ABOUT_KEY = 'certis-cycles-about'
+function AboutCycles({ fast, slow }) {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(ABOUT_KEY) !== 'closed' } catch { return true } })
+  const toggle = (e) => {
+    const next = e.currentTarget.open
+    setOpen(next)
+    try { localStorage.setItem(ABOUT_KEY, next ? 'open' : 'closed') } catch { /* storage may be off */ }
+  }
+  const spread = fast && slow && slow.median > fast.median
+    ? <>In this data, {fast.label} deals close in about {fast.median} days and {slow.label} deals take about {slow.median}.</>
+    : null
+  return (
+    <details className="rp-about" open={open} onToggle={toggle}>
+      <summary><Icon name="help" size={14} /> About this report<span className="rp-about-toggle" aria-hidden="true">{open ? 'Hide' : 'Show'}</span></summary>
+      <div className="rp-about-body">
+        <div>
+          <h3>Why it is here</h3>
+          <p>Deals in different industries take very different times to close. {spread} Judged against one average, some deals look stuck when they are normal for their industry, and the ones that really are stuck get missed.</p>
+        </div>
+        <div>
+          <h3>What it answers</h3>
+          <ul>
+            <li>How long a deal usually takes in each industry</li>
+            <li>Which stage takes the longest</li>
+            <li>Whether your open deals are on track</li>
+          </ul>
+        </div>
+        <div>
+          <h3>How to use it</h3>
+          <ol>
+            <li>Compare a deal with the usual time for its industry.</li>
+            <li>Use the close-date estimator before you promise a date or set a forecast.</li>
+            <li>Each week, follow up first on deals marked Running long or Stuck in stage.</li>
+          </ol>
+        </div>
+      </div>
+    </details>
+  )
+}
+
 // Categorical slots 1-4 of the validated default palette (adjacent-pair CVD ΔE ≥ 11.8). Three sit below
 // 3:1 on white, so every bar also has its figures beside it, a legend, hover details and a table view.
 const STAGE_COLOR = ['#257de0', '#f47230', '#00b894', '#f2a600']
@@ -257,6 +298,7 @@ export function CyclesPage() {
         extra={[{ key: 'band', label: 'Deal size', value: band, all: 'all', options: [['all', 'All sizes'], ...SIZE_BANDS.map((b) => [b.key, b.label])], onChange: setBand }]}
         onClear={() => setBand('all')} />}>
       <div className="cy-page">
+        <AboutCycles fast={rows.length ? fast : null} slow={rows.length ? slow : null} />
         {rows.length ? (
           <>
             <StatCards items={[

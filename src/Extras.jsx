@@ -165,7 +165,7 @@ export function DashboardsPage() {
   const maxOpp = Math.max(1, ...oppByStage.map((o) => o.v))
   const open = state.opportunities.filter((o) => o.stage !== 'Won' && o.stage !== 'Lost')
   return (
-    <ReportFrame active="overview" title="Overview" sub="Your sales at a glance. Pick a report on the left to dig in.">
+    <ReportFrame active="overview" title="Overview" sub="Your sales at a glance. Pick a report from the tabs above to dig in.">
       <div className="rp-page">
         <StatCards items={[
           ['Open pipeline', shortINR(open.reduce((n, o) => n + o.value, 0)), `${open.length} open deal${open.length === 1 ? '' : 's'}`],

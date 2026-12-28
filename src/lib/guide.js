@@ -6,7 +6,7 @@ export const NAV_HINTS = {
   '/messages': 'Customer emails and WhatsApp messages the assistant drafted. Nothing is sent until you approve it here. Approved messages with a send time wait under Scheduled.',
   '/outreach': 'Automatic reminder emails to clients (meetings, quiet deals, proposals, check-ins) and festive greetings for Indian and international festivals. Certis drafts them; you approve each one in Messages.',
   '/stories': 'Replay a client’s journey as a storyboard: every email, chat, call, meeting and stage change in order, with the warning signs and how it ended.',
-  '/dashboards': 'Your reports in one place: lead sources, closures by source, the leaderboard, funnel and forecast, win and loss, sales cycles, and a private sales-cost report. Pick one from the list on the left.',
+  '/dashboards': 'Your reports in one place: the leaderboard, an overview, sources, forecast and outcomes, and sales cycles. Pick one from the tabs at the top.',
   '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company if needed) from any of them.',
   '/tasks': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings. The assistant can turn meeting notes into tasks.',
   '/meetings': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings.',
@@ -57,10 +57,10 @@ export const TOUR_STEPS = [
   },
   {
     id: 'dashboards', target: '[data-nav="/dashboards"]', route: '/dashboards', title: 'Check the numbers',
-    what: 'Insights starts with Dashboards. Pick a report from the list on the left.',
+    what: 'Insights starts with Dashboards, which opens on the leaderboard. Switch reports with the tabs at the top.',
     steps: [
       'Each report has one filter row: pick the period, or press “+ Add filter”.',
-      'Sales cycles is in the same list. Sales cost is private: ask for access with a reason.',
+      'Sources, Forecast and outcomes, and Sales cycles are tabs in the same row.',
       'Case story, also under Insights, replays a client’s journey scene by scene.',
     ],
   },

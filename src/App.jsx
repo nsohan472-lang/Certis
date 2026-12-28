@@ -11,7 +11,8 @@ import { DashboardsPage, MessagesPage, SearchPage } from './Extras.jsx'
 import { StoriesPage, StoryBoard } from './Story.jsx'
 import { CyclesPage } from './Cycles.jsx'
 import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
-import { REPORT_PAGES } from './Reports.jsx'
+import { REPORT_MOVED, REPORT_PAGES } from './Reports.jsx'
+const LeaderboardLanding = REPORT_PAGES.leaderboard
 import { CelebrationWatcher, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
@@ -27,6 +28,9 @@ export default function App() {
   // Groups, Duplicates and the How-to page were removed; old links land on Opportunities.
   const gone = /^\/(groups|duplicates|guide|rivals|learn|notes|resources|deleted)(\/|$)/.test(route)
   useEffect(() => { if (gone) window.location.replace('#/opportunities') }, [gone])
+  // Reports that were merged or removed: send old links to the tab that holds them now.
+  const moved = route.startsWith('/dashboards/') ? REPORT_MOVED[route.split('/')[2]] : null
+  useEffect(() => { if (moved) window.location.replace(`#${moved}`) }, [moved])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
   let page
@@ -43,7 +47,7 @@ export default function App() {
     case 'messages': page = <MessagesPage />; break
     case 'dashboards': {
       const Report = REPORT_PAGES[id]
-      page = id === 'cycles' ? <CyclesPage /> : Report ? <Report key={id} /> : <DashboardsPage />
+      page = id === 'cycles' ? <CyclesPage /> : id === 'overview' ? <DashboardsPage /> : Report ? <Report key={id} /> : <LeaderboardLanding />
       break
     }
     case 'outreach': page = id === 'festivals' && sub ? <FestivalCompose festKey={sub} key={sub} /> : <OutreachPage tab={id || 'reminders'} key={id || 'reminders'} />; break

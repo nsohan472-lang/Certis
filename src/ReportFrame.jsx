@@ -1,54 +1,47 @@
-// The frame every Dashboards page shares, modelled on Intercom's Reports (Mobbin): a quiet list of reports on
-// the left, then one title, one line, one filter row ("period + Add filter") and plain white cards.
-import { useState } from 'react'
-import { go, useClickOutside } from './hooks.js'
+// The frame every Dashboards page shares: one row of report tabs across the top, then one title, one line,
+// one filter row ("period + Add filter") and plain white cards. Layout modelled on Intercom's Reports (Mobbin).
+import { useLayoutEffect, useRef, useState } from 'react'
+import { useClickOutside } from './hooks.js'
 import { Icon } from './icons.jsx'
 
 export const REPORTS = [
-  ['overview', '/dashboards', 'Overview', 'chart'],
-  ['sources', '/dashboards/sources', 'Lead sources', 'people'],
-  ['closures', '/dashboards/closures', 'Closures by source', 'check'],
-  ['leaderboard', '/dashboards/leaderboard', 'Leaderboard', 'target'],
-  ['funnel', '/dashboards/funnel', 'Funnel and forecast', 'filter'],
-  ['winloss', '/dashboards/winloss', 'Win and loss', 'sliders'],
+  ['leaderboard', '/dashboards', 'Leaderboard', 'target'],
+  ['overview', '/dashboards/overview', 'Overview', 'chart'],
+  ['sources', '/dashboards/sources', 'Sources', 'people'],
+  ['forecast', '/dashboards/forecast', 'Forecast and outcomes', 'filter'],
   ['cycles', '/dashboards/cycles', 'Sales cycles', 'clock'],
-  ['sales-cost', '/dashboards/sales-cost', 'Sales cost', 'lock'],
 ]
 
 export function ReportNav({ active }) {
+  const ref = useRef(null)
+  // On narrow screens the row scrolls: keep the current tab in view.
+  useLayoutEffect(() => {
+    const nav = ref.current
+    const on = nav?.querySelector('[aria-current="page"]')
+    if (nav && on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2
+  }, [active])
   return (
-    <>
-      <nav className="rp-nav" aria-label="Reports">
-        <span className="rp-nav-h">Dashboards</span>
-        {REPORTS.map(([k, to, label, ic], i) => (
-          <a key={k} href={`#${to}`} className={`rp-nav-item${active === k ? ' on' : ''}${i === 0 ? ' first' : ''}`} aria-current={active === k ? 'page' : undefined}>
-            <Icon name={ic} size={13} /> <span>{label}</span>{k === 'sales-cost' && <span className="sr-only"> (private)</span>}
-          </a>
-        ))}
-      </nav>
-      <label className="rp-nav-select">
-        <span className="sr-only">Report</span>
-        <select aria-label="Report" value={active} onChange={(e) => go(REPORTS.find(([k]) => k === e.target.value)[1])}>
-          {REPORTS.map(([k, , label]) => <option key={k} value={k}>{label}{k === 'sales-cost' ? ' (private)' : ''}</option>)}
-        </select>
-      </label>
-    </>
+    <nav className="rp-tabs" aria-label="Reports" ref={ref}>
+      {REPORTS.map(([k, to, label, ic]) => (
+        <a key={k} href={`#${to}`} className={`rp-tab${active === k ? ' on' : ''}`} aria-current={active === k ? 'page' : undefined}>
+          <Icon name={ic} size={13} /> <span>{label}</span>
+        </a>
+      ))}
+    </nav>
   )
 }
 
 export function ReportFrame({ active, title, sub, actions, filters, children }) {
   return (
     <div className="page rp-frame">
-      <div className="rp-shell">
-        <ReportNav active={active} />
-        <div className="rp-main">
-          <header className="rp-head">
-            <div className="rp-head-text"><h1 className="rp-title">{title}</h1>{sub && <p className="rp-lede">{sub}</p>}</div>
-            {actions && <div className="row gap rp-head-actions">{actions}</div>}
-          </header>
-          {filters}
-          <div className="rp-body">{children}</div>
-        </div>
+      <ReportNav active={active} />
+      <div className="rp-main">
+        <header className="rp-head">
+          <div className="rp-head-text"><h1 className="rp-title">{title}</h1>{sub && <p className="rp-lede">{sub}</p>}</div>
+          {actions && <div className="row gap rp-head-actions">{actions}</div>}
+        </header>
+        {filters}
+        <div className="rp-body">{children}</div>
       </div>
     </div>
   )
