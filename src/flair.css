@@ -348,3 +348,15 @@ a.ph-stat:hover, .ph-stat:hover { transform: translateY(-2px); box-shadow: 0 10p
   .ph-art { mix-blend-mode: normal; }
 }
 .opp-empty { padding: 22px 12px !important; text-align: center; }
+
+/* guided tour, started from Ask Certis */
+.ask-tour { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-bottom: 8px; padding: 12px; border-radius: 14px;
+  background: linear-gradient(135deg, #eef2ff, #f5f3ff 60%, #ecfdf5); border: 1px solid #dfe3fb; animation: fl-rise .4s cubic-bezier(.2, .8, .3, 1) backwards; }
+.ask-tour-ico { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #6366f1, #4338ca); box-shadow: 0 4px 10px rgba(67,56,202,.28); }
+.ask-tour .grow { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ask-tour .grow .muted { font-size: 12px; }
+.ask-tour .btn { grid-column: 1 / -1; justify-self: start; }
+.ask-tour-skip { grid-column: 1 / -1; justify-self: start; font-size: 12px; margin-top: -2px; }
+.ask-fab-dot { position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: #e11d48; border: 2px solid #fff; --pc: #e11d48; animation: fl-pulse 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) { .ask-fab-dot, .ask-tour { animation: none; } }
+.sample-csv { font-size: 12px; align-self: center; white-space: nowrap; } @media (max-width: 640px) { .sample-csv { display: none; } }

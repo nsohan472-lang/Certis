@@ -1,5 +1,5 @@
 // The navigation chrome: colour-coded menu groups, the bell and inbox windows next to your name,
-// the + menu, and Ask Certis as a floating button with a chat window. Windows are drawn in a portal
+// and Ask Certis as a floating button with a chat window (and the guided tour). Windows are drawn in a portal
 // with fixed positions, so the sidebar's scroll area can never cut them off.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -8,15 +8,13 @@ import { Icon } from './icons.jsx'
 import { relTime } from './lib/store.js'
 import { SUGGESTIONS } from './lib/agent.js'
 import { Composer, Message, sendMessage, stopReply } from './Chat.jsx'
-import { CreateAccountModal } from './Accounts.jsx'
-import { RecordModal } from './RecordModal.jsx'
-import { CreatePersonModal } from './Person.jsx'
 import { MASCOT_IMG } from './Mascot.jsx'
+import { dismissTourPrompt, startTour, useTour } from './Guide.jsx'
 
 // ---------- colours: every route has its own hue (each passes 3:1 on its tint) ----------
 export const NAV_COLOR = {
-  '/guide': '#6366f1', '/notifications': '#b45309', '/messages': '#0f766e', '/outreach': '#0284c7',
-  '/accounts': '#2563eb', '/opportunities': '#059669', '/contacts': '#7c3aed', '/groups': '#db2777', '/duplicates': '#ea580c',
+  '/notifications': '#b45309', '/messages': '#0f766e', '/outreach': '#0284c7',
+  '/accounts': '#2563eb', '/opportunities': '#059669', '/contacts': '#7c3aed',
   '/dashboards': '#4f46e5', '/dashboards/cycles': '#0891b2', '/stories': '#c026d3', '/rivals': '#e11d48',
   '/learn': '#0d9488', '/resources': '#c2410c',
   '/tasks': '#16a34a', '/meetings': '#0369a1', '/notes': '#a16207',
@@ -26,10 +24,10 @@ export const colorFor = (path) => NAV_COLOR[path] || '#4f46e5'
 
 // The menu groups. Each item: [path, icon, label].
 export const NAV_GROUPS = [
-  { id: 'records', label: 'Records', icon: 'kanban', color: '#2563eb', items: [['/accounts', 'building', 'Companies & people'], ['/opportunities', 'rings', 'Opportunities'], ['/groups', 'people', 'Groups'], ['/duplicates', 'copy', 'Duplicates']] },
+  { id: 'records', label: 'Records', icon: 'kanban', color: '#2563eb', items: [['/accounts', 'building', 'Companies & people'], ['/opportunities', 'rings', 'Opportunities']] },
   { id: 'insights', label: 'Insights', icon: 'chart', color: '#7c3aed', items: [['/dashboards', 'chart', 'Dashboards'], ['/dashboards/cycles', 'clock', 'Sales cycles'], ['/stories', 'film', 'Case story'], ['/rivals', 'target', 'Rival playbook']] },
   { id: 'enable', label: 'Enablement', icon: 'spark', color: '#0d9488', items: [['/learn', 'book', 'Knowledge base'], ['/resources', 'briefcase', 'Resourcing']] },
-  { id: 'work', label: 'My work', icon: 'check', color: '#b45309', items: [['/tasks', 'check', 'Tasks'], ['/meetings', 'calendar', 'Meetings'], ['/notes', 'note', 'Notes']] },
+  { id: 'work', label: 'My work', icon: 'check', color: '#b45309', items: [['/tasks', 'check', 'Tasks'], ['/meetings', 'calendar', 'Meetings'], ['/notes', 'note', 'Notes'], ['/outreach', 'mail', 'Outreach']] },
 ]
 export const groupOf = (path) => NAV_GROUPS.find((g) => g.items.some(([p]) => p === path))?.id
 
@@ -173,28 +171,6 @@ export function MsgButton({ compact }) {
   )
 }
 
-// ---------- the + menu ----------
-export function CreateMenu() {
-  const [open, setOpen] = useState(false)
-  const [modal, setModal] = useState(null)
-  const ref = useRef(null)
-  const close = () => setOpen(false)
-  const pick = (m) => { close(); setModal(m) }
-  return (
-    <>
-      <button ref={ref} type="button" className="top-ico" style={{ '--c': '#4f46e5' }} aria-label="Create new record" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="plus" size={17} /></button>
-      <Popover anchor={ref} open={open} onClose={close} label="Create" width={220} role="menu" className="pop-menu">
-        <button role="menuitem" type="button" onClick={() => pick('person')}><Tile icon="person" color={NAV_COLOR['/contacts']} /> Person</button>
-        <button role="menuitem" type="button" onClick={() => pick('company')}><Tile icon="building" color={NAV_COLOR['/accounts']} /> Company</button>
-        <button role="menuitem" type="button" onClick={() => pick('task')}><Tile icon="check" color={NAV_COLOR['/tasks']} /> Task</button>
-      </Popover>
-      {modal === 'person' && <CreatePersonModal onClose={() => setModal(null)} />}
-      {modal === 'company' && <CreateAccountModal onClose={() => setModal(null)} />}
-      {modal === 'task' && <RecordModal kind="task" onClose={() => setModal(null)} />}
-    </>
-  )
-}
-
 // ---------- Ask Certis: floating button + chat window ----------
 let dock = { open: false, chatId: null }
 const dl = new Set()
@@ -225,15 +201,17 @@ export function AskCertis() {
   const [, section] = route.split('/')
   const onChatPage = !section || section === 'chat'
   const scopeId = pageAccount(route)
+  const { seen } = useTour()
   useEffect(() => { if (onChatPage && d.open) closeDock() }, [onChatPage, d.open])
   if (onChatPage) return null
   return (
     <>
       {d.open && <ChatDock scopeId={scopeId} />}
       <button type="button" className={`ask-fab${d.open ? ' open' : ''}`} data-nav="/chat" aria-expanded={d.open} aria-controls="ask-certis"
-        aria-label={d.open ? 'Close Ask Certis' : 'Ask Certis'} onClick={() => (d.open ? closeDock() : openDock(scopeId))}>
+        aria-label={d.open ? 'Close Ask Certis' : seen ? 'Ask Certis' : 'Ask Certis. New: take the guided tour'} onClick={() => (d.open ? closeDock() : openDock(scopeId))}>
         {d.open ? <Icon name="x" size={20} /> : <img src={MASCOT_IMG} alt="" />}
         {!d.open && <span className="ask-fab-label">Ask Certis</span>}
+        {!d.open && !seen && <span className="ask-fab-dot" aria-hidden="true" />}
       </button>
     </>
   )
@@ -256,6 +234,9 @@ function ChatDock({ scopeId }) {
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [])
+  const { seen } = useTour()
+  // The tour needs the whole screen, so the chat window closes first.
+  const tour = () => { closeDock(); setTimeout(() => startTour(0), 0) }
   const send = (text, attachment) => {
     const id = sendMessage({ chatId: chat?.id, text, attachment, scopeAccountId: chat ? undefined : scope?.id, stay: true })
     if (!chat) setDock({ chatId: id })
@@ -268,6 +249,7 @@ function ChatDock({ scopeId }) {
       <header className="ask-head">
         <img src={MASCOT_IMG} alt="" className="ask-avatar" />
         <span className="ask-title"><strong>Ask Certis</strong><span className="muted">{chat ? chat.title : scope ? `About ${scope.name}` : 'Ask about your pipeline'}</span></span>
+        <button type="button" className="icon-btn" aria-label="Take the guided tour" title="Take the guided tour" onClick={tour}><Icon name="play" /></button>
         <button type="button" className="icon-btn" aria-label="New chat" onClick={() => setDock({ chatId: null })}><Icon name="plus" /></button>
         <button type="button" className="icon-btn" aria-label="Open full view" onClick={() => { closeDock(); go(chat ? `/chat/${chat.id}` : '/chat') }}><Icon name="expand" /></button>
         <button type="button" className="icon-btn" aria-label="Close Ask Certis" onClick={() => { closeDock(); document.querySelector('.ask-fab')?.focus() }}><Icon name="x" /></button>
@@ -275,6 +257,12 @@ function ChatDock({ scopeId }) {
       <div className="ask-body">
         {!chat ? (
           <div className="ask-ideas">
+            <div className="ask-tour" role="group" aria-label="Guided tour">
+              <span className="ask-tour-ico" aria-hidden="true"><Icon name="play" size={14} /></span>
+              <span className="grow"><strong>{seen ? 'Take the tour again' : 'New look? Take the tour'}</strong><span className="muted">A one-minute walk through what’s new and where things are.</span></span>
+              <button type="button" className="btn btn-primary btn-sm" onClick={tour}>Start the tour</button>
+              {!seen && <button type="button" className="link-btn ask-tour-skip" onClick={dismissTourPrompt}>Not now</button>}
+            </div>
             <p className="muted">{scope ? `I can see ${scope.name}. Try:` : 'Some ideas…'}</p>
             {ideas.map((s) => <button key={s} type="button" className="idea" onClick={() => send(s)}>{s}</button>)}
           </div>

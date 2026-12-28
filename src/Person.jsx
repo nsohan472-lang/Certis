@@ -7,7 +7,7 @@ import { Icon } from './icons.jsx'
 import { Modal } from './Accounts.jsx'
 import { TaskRow } from './AccountDetail.jsx'
 import { formatINR, relTime, uid } from './lib/store.js'
-import { CHANNELS, FIELD_TYPES, PERSON_FIELDS, composeDraft, contactCompany, enrichPatch, groupsOf, normalise, recapFor } from './lib/people.js'
+import { CHANNELS, FIELD_TYPES, PERSON_FIELDS, composeDraft, contactCompany, enrichPatch, normalise, recapFor } from './lib/people.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 const PHONE_RE = /^\+?[0-9 ()-]{8,}$/
@@ -38,7 +38,7 @@ export function PersonOverlay() {
   if (!ui.personId) return null
   return (
     <aside className="slideover" role="dialog" aria-label="Person details">
-      <PersonPanel id={ui.personId} groupId={ui.groupId} onClose={closePerson} key={ui.personId} />
+      <PersonPanel id={ui.personId} onClose={closePerson} key={ui.personId} />
     </aside>
   )
 }
@@ -49,14 +49,12 @@ export function PersonPage({ id }) {
 
 const TABS = ['Details', 'Interactions', 'Notes', 'Tasks']
 
-function PersonPanel({ id, groupId, onClose, page }) {
+function PersonPanel({ id, onClose, page }) {
   const state = useStore()
   const now = useNow()
   const c = state.contacts.find((x) => x.id === id)
   const [tab, setTab] = useState('Details')
   const [modal, setModal] = useState(null)
-  const [groupMenu, setGroupMenu] = useState(false)
-  const groupRef = useClickOutside(() => setGroupMenu(false))
 
   if (!c) {
     return (
@@ -66,8 +64,7 @@ function PersonPanel({ id, groupId, onClose, page }) {
       </div>
     )
   }
-  const groups = groupsOf(state, id)
-  const ctx = state.groups.find((g) => g.id === groupId) || groups[0] || null
+  const ctx = null // groups were removed from the app
   const first = c.name.split(' ')[0]
   const interactions = state.interactions.filter((i) => i.contactId === id)
   const notes = state.notes.filter((n) => n.contactId === id)
@@ -97,28 +94,9 @@ function PersonPanel({ id, groupId, onClose, page }) {
   return (
     <div className={`person ${page ? 'is-page' : ''}`}>
       <div className="person-top">
-        <div className="row gap-sm" ref={groupRef}>
+        <div className="row gap-sm">
           {onClose && <button className="icon-btn" aria-label="Close person panel" onClick={onClose}><Icon name="x" /></button>}
           {onClose && <button className="icon-btn" aria-label="Open full page" onClick={() => { onClose(); go(`/people/${id}`) }}><Icon name="expand" /></button>}
-          <span className="muted">View in</span>
-          {groups.length ? groups.slice(0, 2).map((g) => (
-            <a key={g.id} className="group-chip" href={`#/groups/${g.id}`} onClick={() => onClose?.()}>{g.emoji} {g.name}</a>
-          )) : <span className="muted">no groups</span>}
-          {groups.length > 2 && <span className="group-chip muted">+{groups.length - 2}</span>}
-          <button className="icon-btn" aria-label="Add to group" aria-expanded={groupMenu} onClick={() => setGroupMenu((m) => !m)}><Icon name="plus" /></button>
-          {groupMenu && (
-            <div className="menu" role="menu" style={{ top: 30, left: 60 }}>
-              {state.groups.map((g) => {
-                const inIt = groups.some((x) => x.id === g.id)
-                return (
-                  <button key={g.id} role="menuitemcheckbox" aria-checked={inIt} onClick={() => {
-                    dispatch({ type: inIt ? 'removeFromGroup' : 'addToGroup', groupId: g.id, contactIds: [id] })
-                    toast(inIt ? `Removed from ${g.name}` : `Added to ${g.name}`)
-                  }}>{g.emoji} {g.name} {inIt && <Icon name="check" size={12} />}</button>
-                )
-              })}
-            </div>
-          )}
         </div>
         <button className="btn btn-ghost btn-sm" onClick={copyLink}><Icon name="link" size={12} /> Copy link</button>
       </div>
@@ -650,12 +628,11 @@ export function CreatePersonModal({ onClose, defaultGroupId = '', defaultName = 
   const state = useStore()
   const empty = { first: defaultName.split(' ')[0] || '', last: defaultName.split(' ').slice(1).join(' '), email: '', phone: '', title: '', accountId: '', company: '', description: '' }
   const [v, setV] = useState(empty)
-  const [groupId, setGroupId] = useState(defaultGroupId)
+  const groupId = defaultGroupId
   const [more, setMore] = useState(false)
   const [err, setErr] = useState('')
   const set = (k) => (e) => { setV((s) => ({ ...s, [k]: e.target.value })); setErr('') }
   const existing = v.email.trim() && state.contacts.find((c) => [c.email, ...(c.altEmails || [])].some((x) => normalise(x) === normalise(v.email)))
-  const group = state.groups.find((g) => g.id === groupId)
   const submit = (e) => {
     e.preventDefault()
     const name = `${v.first.trim()} ${v.last.trim()}`.trim()
@@ -673,14 +650,6 @@ export function CreatePersonModal({ onClose, defaultGroupId = '', defaultName = 
   return (
     <Modal title="Create person" icon="person" onClose={onClose}>
       <form onSubmit={submit} className="form" noValidate>
-        <div className="row gap">
-          <label className="field-label nowrap" htmlFor="cp-group">Add to</label>
-          <select id="cp-group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-            <option value="">No group</option>
-            {state.groups.map((g) => <option key={g.id} value={g.id}>{g.emoji} {g.name}</option>)}
-          </select>
-        </div>
-        {group && defaultStatus && <p className="muted fine-inline">Status: {defaultStatus}</p>}
         <div className="two-col">
           <div><label className="field-label" htmlFor="cp-first">First name *</label><input id="cp-first" autoFocus value={v.first} onChange={set('first')} /></div>
           <div><label className="field-label" htmlFor="cp-last">Last name</label><input id="cp-last" value={v.last} onChange={set('last')} /></div>

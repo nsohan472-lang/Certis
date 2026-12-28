@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { dismissToast, dispatch, go, openPerson, useClickOutside, useNow, useRoute, useStore, useToasts } from './hooks.js'
 import { Icon, Logo } from './icons.jsx'
 import { search } from './lib/store.js'
@@ -7,9 +7,7 @@ import { AccountsView } from './Accounts.jsx'
 import { AccountDetail } from './AccountDetail.jsx'
 import { OpportunitiesPage, ContactsPage, TasksPage, MeetingsPage, NotesPage, NotificationsPage, SettingsPage, DeletedPage } from './Pages.jsx'
 import { PersonOverlay, PersonPage } from './Person.jsx'
-import { GroupView, GroupsPage } from './Groups.jsx'
-import { DashboardsPage, DuplicatesPage, InviteModal, MessagesPage, SearchPage } from './Extras.jsx'
-import { findDuplicates } from './lib/people.js'
+import { DashboardsPage, MessagesPage, SearchPage } from './Extras.jsx'
 import { StoriesPage, StoryBoard } from './Story.jsx'
 import { CyclesPage } from './Cycles.jsx'
 import { RivalDeal, RivalsPage } from './Rivals.jsx'
@@ -17,11 +15,11 @@ import { ArticlePage, LearnPage, PrepPage } from './Learn.jsx'
 import { NewProjectPage, ProjectPage, ResourcesPage } from './Resources.jsx'
 import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_PAGES } from './Reports.jsx'
-import { CelebrationWatcher, CertisBuddy, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
+import { CelebrationWatcher, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
-import { AskCertis, CreateMenu, MsgButton, NAV_COLOR, NAV_GROUPS, NotifButton, colorFor, openNavFor, toggleGroup, useOpenGroups } from './Nav.jsx'
-import { GuidePage, Tour, TourPrompt, startTour, useNavTip, useTour } from './Guide.jsx'
+import { AskCertis, MsgButton, NAV_GROUPS, NotifButton, colorFor, openNavFor, toggleGroup, useOpenGroups } from './Nav.jsx'
+import { Tour, useNavTip, useTour } from './Guide.jsx'
 import { BackButton, useBack } from './Flair.jsx'
 import './flair.css'
 
@@ -29,6 +27,9 @@ export default function App() {
   const state = useStore()
   const route = useRoute()
   const back = useBack(route)
+  // Groups, Duplicates and the How-to page were removed; old links land on Companies & people.
+  const gone = /^\/(groups|duplicates|guide)(\/|$)/.test(route)
+  useEffect(() => { if (gone) window.location.replace('#/accounts') }, [gone])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
   let page
@@ -42,18 +43,15 @@ export default function App() {
     case 'notifications': page = <NotificationsPage />; break
     case 'settings': page = <SettingsPage />; break
     case 'deleted': page = <DeletedPage />; break
-    case 'groups': page = id ? <GroupView id={id} viewId={sub} key={id} /> : <GroupsPage />; break
     case 'people': page = <PersonPage id={id} key={id} />; break
     case 'search': page = <SearchPage initial={decodeURIComponent(id || '')} key={id || 'search'} />; break
     case 'messages': page = <MessagesPage />; break
-    case 'duplicates': page = <DuplicatesPage />; break
     case 'dashboards': {
       const Report = REPORT_PAGES[id]
       page = id === 'cycles' ? <CyclesPage /> : Report ? <Report key={id} /> : <DashboardsPage />
       break
     }
     case 'rivals': page = id ? <RivalDeal id={id} key={id} /> : <RivalsPage />; break
-    case 'guide': page = <GuidePage />; break
     case 'outreach': page = id === 'festivals' && sub ? <FestivalCompose festKey={sub} key={sub} /> : <OutreachPage tab={id || 'reminders'} key={id || 'reminders'} />; break
     case 'resources': page = id === 'new' ? <NewProjectPage accountId={sub} oppId={extra} key={`${sub || 'new'}-${extra || ''}`} /> : id ? <ProjectPage id={id} key={id} /> : <ResourcesPage />; break
     case 'learn': page = id === 'prep' ? <PrepPage accountId={sub} key={sub} /> : id ? <ArticlePage id={id} from={sub} key={`${id}-${sub || ''}`} /> : <LearnPage />; break
@@ -188,14 +186,6 @@ function Item({ tip, to, icon, label, active, badge, extra, color }) {
   )
 }
 
-function GroupLink({ g, active }) {
-  return (
-    <a href={`#/groups/${g.id}`} className={`nav-item nav-sub ${active ? 'active' : ''}`} style={{ '--c': NAV_COLOR['/groups'] }} aria-current={active ? 'page' : undefined}>
-      <span className="nav-emoji" aria-hidden="true">{g.emoji}</span> <span className="grow truncate">{g.name}</span>
-    </a>
-  )
-}
-
 // One collapsible menu group. Its items stay out of the way until you open it; the group holding the
 // page you are on opens by itself.
 function NavGroup({ g, open, children, extra }) {
@@ -213,18 +203,15 @@ function NavGroup({ g, open, children, extra }) {
   )
 }
 
-const RAIL = [['/guide', 'help'], ['/outreach', 'mail'], ...NAV_GROUPS.flatMap((g) => g.items.map(([p, ic]) => [p, ic]))]
-const RAIL_LABEL = { '/contacts': 'People', '/guide': 'How to use Certis', '/outreach': 'Outreach', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
+const RAIL = [...NAV_GROUPS.flatMap((g) => g.items.map(([p, ic]) => [p, ic]))]
+const RAIL_LABEL = { '/contacts': 'People', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
 
 function Sidebar({ section, id }) {
   const state = useStore()
   const now = useNow()
   const [menu, setMenu] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-  const [help, setHelp] = useState(false)
-  const [invite, setInvite] = useState(false)
   const menuRef = useClickOutside(() => setMenu(false))
-  const helpRef = useClickOutside(() => setHelp(false))
   const tip = useNavTip()
   const groupsOpen = useOpenGroups()
   const live = state.meetings.find((m) => m.start <= now && now - m.start < 60 * 60 * 1000)
@@ -258,15 +245,12 @@ function Sidebar({ section, id }) {
         {RAIL.map(([p, ic]) => (
           <a key={p} href={`#${p}`} className={`rail-btn ${path === p ? 'active' : ''}`} style={{ '--c': colorFor(p) }} aria-label={RAIL_LABEL[p]} aria-current={path === p ? 'page' : undefined} {...tip.bind(p)}><span className="nav-ico" aria-hidden="true"><Icon name={ic} size={14} /></span></a>
         ))}
-        <CertisBuddy compact />
         {tip.node}
       </nav>
     )
   }
 
-  const dups = findDuplicates(state).length
-  const groupList = state.groups
-  const active = (p) => path === p && !(p === '/groups' && id)
+  const active = (p) => path === p
 
   return (
     <>
@@ -285,7 +269,6 @@ function Sidebar({ section, id }) {
         <div className="top-icons">
           <NotifButton />
           <MsgButton />
-          <CreateMenu />
         </div>
         {menu && (
           <div className="menu user-menu" role="menu">
@@ -296,48 +279,27 @@ function Sidebar({ section, id }) {
         )}
       </div>
       <SearchBox />
-      <TourPrompt />
       {live && (
         <a className="live-chip" href={`#/meetings/${live.id}`}>
           <span className="truncate">{live.title}</span> <span className="now">● Now</span>
         </a>
       )}
-      <Item tip={tip} to="/outreach" icon="mail" label="Outreach" active={active('/outreach')} />
       {NAV_GROUPS.map((g) => (
         <NavGroup key={g.id} g={g} open={!!groupsOpen[g.id]}
-          extra={g.id === 'records' && dups ? <span className="count" aria-label={`${dups} possible duplicates`}>{dups}</span> : <span className="count" aria-hidden="true">{g.items.length}</span>}>
+          extra={<span className="count" aria-hidden="true">{g.items.length}</span>}>
           {g.items.map(([p, ic, label]) => (
-            <Fragment key={p}>
-              <Item tip={tip} to={p} icon={ic} label={label} active={active(p)}
-                extra={p === '/duplicates' && dups ? <span className="count">{dups}</span> : null} />
-              {p === '/groups' && section === 'groups' && groupList.map((gr) => <GroupLink key={gr.id} g={gr} active={id === gr.id} />)}
-            </Fragment>
+            <Item key={p} tip={tip} to={p} icon={ic} label={label} active={active(p)} />
           ))}
         </NavGroup>
       ))}
-      <div className="side-bottom" ref={helpRef}>
+      <div className="side-bottom">
         {state.importStatus && (
           <div className="import-card" role="status">
             <div className="row between"><strong>Import finished</strong><button className="icon-btn tiny" aria-label="Dismiss import status" onClick={() => dispatch({ type: 'clearImportStatus' })}><Icon name="x" size={10} /></button></div>
             <span className="muted">{state.importStatus.count} account{state.importStatus.count === 1 ? '' : 's'} imported from your file</span>
           </div>
         )}
-        <Item tip={tip} to="/guide" icon="help" label="How to use Certis" active={active('/guide')} />
-        <CertisBuddy />
-        <div className="row between">
-          <button className="nav-item nav-btn" style={{ '--c': '#0f766e' }} onClick={() => setInvite(true)}><span className="nav-ico" aria-hidden="true"><Icon name="personPlus" size={14} /></span> Invite members</button>
-          <button className="icon-btn" aria-label="Help" aria-expanded={help} onClick={() => setHelp((h) => !h)}><Icon name="help" /></button>
-        </div>
-        {help && (
-          <div className="menu help-menu" role="dialog" aria-label="Help">
-            <strong>About this prototype</strong>
-            <p>The assistant runs simple rules over synthetic data. It drafts customer emails and WhatsApp messages but never sends them without your approval, and it logs every change it makes.</p>
-            <p><button className="link-btn" onClick={() => { setHelp(false); startTour(0) }}>Take the guided tour</button> · <a href="#/guide" onClick={() => setHelp(false)}>How to use Certis</a></p>
-            <p className="muted">Sample files to try: <a href="/sample-onboarding-checklist.txt" download>checklist</a> · <a href="/sample-accounts.csv" download>accounts CSV</a></p>
-          </div>
-        )}
       </div>
-      {invite && <InviteModal onClose={() => setInvite(false)} />}
       {tip.node}
     </nav>
     </>
@@ -358,7 +320,6 @@ function MobileBar() {
       <span className="m-spacer" />
       <NotifButton />
       <MsgButton />
-      <CertisBuddy compact />
     </header>
   )
 }

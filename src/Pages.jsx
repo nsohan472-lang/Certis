@@ -5,7 +5,7 @@ import { STAGES, formatINR, relTime } from './lib/store.js'
 import { RecordModal } from './RecordModal.jsx'
 import { TaskRow } from './AccountDetail.jsx'
 import { CreatePersonModal } from './Person.jsx'
-import { contactCompany, groupsOf } from './lib/people.js'
+import { contactCompany } from './lib/people.js'
 import { PlanResources } from './Resources.jsx'
 import { planFor } from './lib/resources.js'
 import { MascotStill, celebrate, setMascotEnabled, useMascotEnabled } from './Mascot.jsx'
@@ -111,16 +111,15 @@ export function ContactsPage() {
       <RecordsHero active="people" />
       <div className="table-wrap">
         <table className="grid" aria-label="Contacts">
-          <thead><tr><th>Name</th><th>Title</th><th>Account</th><th>Email</th><th>Groups</th></tr></thead>
+          <thead><tr><th>Name</th><th>Title</th><th>Account</th><th>Email</th></tr></thead>
           <tbody>
             {state.contacts.map((c) => (
               <tr key={c.id} className="clickable" onClick={() => openPerson(c.id)}>
                 <td><button className="link-btn plain" onClick={(e) => { e.stopPropagation(); openPerson(c.id) }}>{c.name}</button></td><td>{c.title}</td>
                 <td onClick={(e) => e.stopPropagation()}>{c.accountId ? <AccLink id={c.accountId} /> : <span>{contactCompany(state, c) || <span className="muted">—</span>}</span>}</td><td>{c.email}</td>
-                <td>{groupsOf(state, c.id).map((g) => <span key={g.id} className="group-chip">{g.emoji} {g.name}</span>)}</td>
               </tr>
             ))}
-            <tr className="foot"><td className="muted">{state.contacts.length} contacts</td><td /><td /><td /><td /></tr>
+            <tr className="foot"><td className="muted">{state.contacts.length} contacts</td><td /><td /><td /></tr>
           </tbody>
         </table>
       </div>

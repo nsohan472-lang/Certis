@@ -313,10 +313,8 @@ export function FestivalCompose({ festKey }) {
   const state = useStore()
   const now = useNow()
   const f = FESTIVAL[festKey]
-  const groups = state.groups
   const [audience, setAudience] = useState(f?.regions ? 'region' : 'all')
-  const [groupId, setGroupId] = useState('')
-  const rows = useMemo(() => (f ? audienceFor(state, f, { audience, groupId }) : []), [state, f, audience, groupId])
+  const rows = useMemo(() => (f ? audienceFor(state, f, { audience }) : []), [state, f, audience])
   const eligible = rows.filter((r) => !r.skip)
   const [picked, setPicked] = useState(null) // null = everyone eligible
   const chosen = picked ? eligible.filter((r) => picked.has(r.contact.id)) : eligible
@@ -369,14 +367,6 @@ export function FestivalCompose({ festKey }) {
               <div className="seg" role="group" aria-label="Audience">
                 {AUDIENCES.filter((a) => a.key !== 'region' || f.regions).map((a) => <button type="button" key={a.key} className={audience === a.key ? 'on' : ''} aria-pressed={audience === a.key} onClick={() => { setAudience(a.key); setPicked(null) }}>{a.label}</button>)}
               </div>
-              {groups.length > 0 && (
-                <label className="row gap-sm">Group
-                  <select value={groupId} onChange={(e) => { setGroupId(e.target.value); setPicked(null) }}>
-                    <option value="">Any group</option>
-                    {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                  </select>
-                </label>
-              )}
             </div>
             {f.regions && audience === 'region' && <p className="muted fine">{f.name} is mainly celebrated in {f.regions.join(', ')}. People are matched by their city or their company's city.</p>}
             {eligible.length ? (

@@ -58,6 +58,7 @@ export function AccountsView() {
         <div className="row gap">
           <input ref={csvRef} type="file" accept=".csv,text/csv" hidden data-testid="csv-input" onChange={(e) => { importCSV(e.target.files[0]); e.target.value = '' }} />
           <button className="btn" onClick={() => csvRef.current.click()}><Icon name="upload" /> Import CSV</button>
+          <a className="link-btn sample-csv" href="/sample-accounts.csv" download title="Download a sample accounts file to try Import CSV">Sample CSV</a>
           <button className="btn" onClick={() => setCreating(true)}><Icon name="plus" /> Create account</button>
         </div>
       </header>

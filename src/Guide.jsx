@@ -2,11 +2,10 @@ import { isNarrow, setDrawer } from './mobile.js'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { go } from './hooks.js'
 import { Icon } from './icons.jsx'
-import { MascotStill } from './Mascot.jsx'
 import { openNavFor } from './Nav.jsx'
-import { DAILY_ROUTINE, GUIDE_AREAS, GUIDE_LINK, NAV_HINTS, TOUR_STEPS, hintId } from './lib/guide.js'
+import { NAV_HINTS, TOUR_STEPS, hintId } from './lib/guide.js'
 
-// ---------- tour state (shared by the sidebar, the guide page and the tour) ----------
+// ---------- tour state (shared by Ask Certis and the tour) ----------
 const SEEN_KEY = 'certis-tour-seen'
 let tour = { open: false, step: 0, seen: readSeen() }
 let opener = null
@@ -86,22 +85,6 @@ export function useNavTip() {
   return { bind, node }
 }
 
-// First-visit prompt at the bottom of the sidebar. It never blocks the page.
-export function TourPrompt() {
-  const { seen, open } = useTour()
-  if (seen || open) return null
-  return (
-    <div className="tour-prompt" role="region" aria-label="Getting started">
-      <strong>New to Certis?</strong>
-      <span className="muted">Take a two-minute tour of what each area does.</span>
-      <div className="row gap">
-        <button className="btn btn-primary btn-sm" onClick={() => startTour(0)}>Start the tour</button>
-        <button className="btn btn-ghost btn-sm" onClick={dismissTourPrompt}>Not now</button>
-      </div>
-    </div>
-  )
-}
-
 // ---------- the guided tour ----------
 const PAD = 4
 export function Tour() {
@@ -132,9 +115,11 @@ export function Tour() {
     measure()
     const raf = requestAnimationFrame(measure)
     const t = setTimeout(measure, 150)
-    const t2 = inMenu ? setTimeout(measure, 320) : null
+    // The page behind a step may still be rendering (or animating in), so measure again shortly after.
+    const t2 = setTimeout(measure, inMenu ? 320 : 450)
+    const t3 = setTimeout(measure, 900)
     window.addEventListener('resize', measure)
-    return () => { cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(t2); window.removeEventListener('resize', measure) }
+    return () => { cancelAnimationFrame(raf); clearTimeout(t); clearTimeout(t2); clearTimeout(t3); window.removeEventListener('resize', measure) }
   }, [open, step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -162,10 +147,17 @@ export function Tour() {
   const narrowStyle = rect && isNarrow()
     ? (rect.top + rect.height / 2 > window.innerHeight / 2 ? { left: 12, right: 12, width: 'auto', top: 12 } : { left: 12, right: 12, width: 'auto', bottom: 12 })
     : null
-  const style = narrowStyle || (rect ? {
-    left: Math.min(rect.left + rect.width + 14, window.innerWidth - CARD_W - 12),
-    top: Math.max(12, Math.min(rect.top - 12, window.innerHeight - 380)),
-  } : undefined)
+  // Wide screens: right of the item if it fits, else left of it, else below (or above) it, so the card
+  // never covers what it points at.
+  const place = () => {
+    const W = window.innerWidth, H = window.innerHeight, gap = 14
+    const top = Math.max(12, Math.min(rect.top - 12, H - 380))
+    if (rect.left + rect.width + gap + CARD_W + 12 <= W) return { left: rect.left + rect.width + gap, top }
+    if (rect.left - gap - CARD_W >= 12) return { left: rect.left - gap - CARD_W, top }
+    const left = Math.max(12, Math.min(rect.left + rect.width - CARD_W, W - CARD_W - 12))
+    return rect.top + rect.height + gap + 300 <= H ? { left, top: rect.top + rect.height + gap } : { left, top: Math.max(12, rect.top - gap - 330) }
+  }
+  const style = narrowStyle || (rect ? place() : undefined)
 
   return (
     <div className="tour-layer" onKeyDown={onKeyDown}>
@@ -190,58 +182,6 @@ export function Tour() {
         </div>
       </div>
       <div className="sr-only" aria-live="polite">Step {step + 1} of {n}: {s.title}</div>
-    </div>
-  )
-}
-
-// ---------- #/guide: the same steps as a page you can read at your own pace ----------
-export function GuidePage() {
-  return (
-    <div className="page">
-      <header className="topbar">
-        <div className="row gap"><Icon name="help" /> <h1 className="title-sm">How to use Certis</h1></div>
-        <button className="btn btn-primary btn-sm" onClick={() => startTour(0)}><Icon name="play" size={12} /> Start the guided tour</button>
-      </header>
-      <div className="pad guide-page">
-        <section className="guide-hero guide-hero-mascot" aria-labelledby="guide-h">
-          <MascotStill className="guide-mascot" />
-          <div>
-            <h2 id="guide-h" className="guide-h">Certis does the busywork. You make the calls.</h2>
-            <p className="muted">Ask the assistant in plain words. It reads your records, drafts messages and updates deals. Every message to a customer waits for your approval, and every change is logged. Work through the areas below in order on your first day.</p>
-            <p className="muted">Certis, the panda, pops up to cheer when you win a deal, pass a call readiness check or confirm a project team. You can turn it off in Settings.</p>
-          </div>
-        </section>
-
-        <section aria-labelledby="routine-h">
-          <h2 id="routine-h" className="h-sm">A good daily routine</h2>
-          <ol className="guide-routine">{DAILY_ROUTINE.map((t) => <li key={t}>{t}</li>)}</ol>
-        </section>
-
-        <section aria-labelledby="areas-h">
-          <h2 id="areas-h" className="h-sm">Every area, step by step</h2>
-          <ol className="guide-areas">
-            {GUIDE_AREAS.map((a, i) => {
-              const [to, label] = GUIDE_LINK[a.id]
-              return (
-                <li key={a.id} className="guide-area">
-                  <div className="guide-num" aria-hidden="true">{i + 1}</div>
-                  <div className="guide-body">
-                    <h3 id={`ga-${a.id}`} className="guide-title">{a.title}</h3>
-                    <p className="muted">{a.what}</p>
-                    <ol className="tour-steps">{a.steps.map((t) => <li key={t}>{t}</li>)}</ol>
-                    {a.tip && <p className="tour-tip">{a.tip}</p>}
-                    <div className="row gap guide-actions">
-                      <a className="btn btn-sm" href={`#${to}`}>{label} <Icon name="arrowRight" size={12} /></a>
-                      <button className="btn btn-ghost btn-sm" onClick={() => startTour(TOUR_STEPS.indexOf(a))}>Show me in the tour</button>
-                    </div>
-                  </div>
-                </li>
-              )
-            })}
-          </ol>
-        </section>
-        <p className="muted fine-print">This is a prototype with synthetic data. Gmail, Slack and WhatsApp are simulated, not connected.</p>
-      </div>
     </div>
   )
 }
