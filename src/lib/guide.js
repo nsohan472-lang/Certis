@@ -21,7 +21,7 @@ export const NAV_HINTS = {
   '/tasks': 'Your to-dos and follow-ups with due dates. The assistant can create them from a meeting.',
   '/meetings': 'Past and upcoming meetings, with notes, recaps and next steps.',
   '/notes': 'Notes you or the assistant wrote, linked to accounts and people.',
-  '/chat': 'Start a conversation with the assistant. Ask about your pipeline, or have it draft messages and update records.',
+  '/chat': 'The full chat view. Start a conversation with the assistant. Ask about your pipeline, or have it draft messages and update records.',
 }
 
 export const hintId = (path) => `hint${path.replace(/[^a-z]/gi, '-')}`
@@ -40,9 +40,10 @@ export const TOUR_STEPS = [
     tip: 'You can restart the tour from “How to use Certis” in the sidebar.',
   },
   {
-    id: 'chat', target: '[data-nav="/chat"]', route: '/chat', title: 'Ask the assistant',
-    what: 'Type a question or a job in plain words, and the assistant works on your records.',
+    id: 'chat', target: '[data-nav="/chat"]', route: '/accounts', title: 'Ask the assistant',
+    what: 'The round Certis button at the bottom right opens a chat on any page. Type a question or a job in plain words, and the assistant works on your records.',
     steps: [
+      'Open the chat. On an account page it already knows which account you mean.',
       'Pick one of the ideas, or type your own, such as “Summarize my active opportunities”.',
       'Read the answer. It shows which records it used and what it changed.',
       'Any customer email or WhatsApp message it writes goes to Messages first.',
@@ -70,7 +71,7 @@ export const TOUR_STEPS = [
   },
   {
     id: 'notifications', target: '[data-nav="/notifications"]', route: '/notifications', title: 'See what needs you',
-    what: 'Updates on deals, tasks and meetings collect here. The number in the sidebar shows how many are unread.',
+    what: 'Updates on deals, tasks and meetings collect here. The number on the bell next to your name shows how many are unread. Click the bell for a quick look.',
     steps: [
       'Start your day here.',
       'Open an update to go straight to the record it is about.',

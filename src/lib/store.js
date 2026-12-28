@@ -347,6 +347,8 @@ export function reduce(state, action, now = Date.now()) {
       return { ...state, chats: state.chats.filter((c) => c.id !== action.chatId) }
     case 'markNotificationsRead':
       return { ...state, notifications: state.notifications.map((n) => ({ ...n, read: true })) }
+    case 'markNotificationRead':
+      return { ...state, notifications: state.notifications.map((n) => (n.id === action.id ? { ...n, read: true } : n)) }
     case 'setAccountsView':
       return { ...state, accountsView: { ...state.accountsView, ...action.patch } }
     case 'logActivity':

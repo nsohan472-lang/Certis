@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { go } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { MascotStill } from './Mascot.jsx'
+import { openNavFor } from './Nav.jsx'
 import { DAILY_ROUTINE, GUIDE_AREAS, GUIDE_LINK, NAV_HINTS, TOUR_STEPS, hintId } from './lib/guide.js'
 
 // ---------- tour state (shared by the sidebar, the guide page and the tour) ----------
@@ -118,6 +119,7 @@ export function Tour() {
   useLayoutEffect(() => {
     if (!open) return
     // On phones and tablets the sidebar is a slide-out menu: open it for steps that point into it.
+    if (s.route) openNavFor(s.route) // a collapsed menu group opens so its item can be shown
     const inMenu = isNarrow() && !!s.target && !!document.querySelector(s.target)?.closest('.sidebar')
     setDrawer(inMenu)
     const measure = () => {

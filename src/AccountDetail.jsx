@@ -1,8 +1,8 @@
 import { useState } from 'react'
+import { askInDock } from './Nav.jsx'
 import { dispatch, go, openPerson, toast, useClickOutside, useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { FUNDING_STAGES, HEADCOUNT_BANDS, REVENUE_BANDS, formatINR, relTime } from './lib/store.js'
-import { Composer, sendMessage } from './Chat.jsx'
 import { RecordModal } from './RecordModal.jsx'
 import { prepPlan } from './lib/learn.js'
 import { PlanResources } from './Resources.jsx'
@@ -74,7 +74,7 @@ export function AccountDetail({ id }) {
               <div className="acc-hero"><span className="logo-dot big">{a.name[0]}</span><h1>{a.name}</h1></div>
               <Section title="Account summary">
                 {a.summary ? <p>{a.summary}</p> : (
-                  <p className="muted">Account summary not generated yet. <button className="link-btn" onClick={() => sendMessage({ text: `Summarize ${a.name}`, scopeAccountId: id })}>Ask Certis to write it</button></p>
+                  <p className="muted">Account summary not generated yet. <button className="link-btn" onClick={() => askInDock(`Summarize ${a.name}`, id)}>Ask Certis to write it</button></p>
                 )}
               </Section>
               <Section title="About their business">{a.about ? <p>{a.about}</p> : <p className="muted">About their business not generated yet</p>}</Section>
@@ -107,9 +107,6 @@ export function AccountDetail({ id }) {
           {tab === 'Notes' && <TabList items={notes} empty="No notes" onNew={() => setModal('note')} render={(n) => <a className="list-row" key={n.id} href={`#/notes/${n.id}`}><Icon name="note" size={12} /> {n.title}</a>} />}
         </div>
 
-        <div className="detail-composer">
-          <Composer compact scope={a} onSend={(text, attachment) => sendMessage({ text, attachment, scopeAccountId: id })} />
-        </div>
       </div>
 
       <aside className="detail-side" aria-label="Account details">

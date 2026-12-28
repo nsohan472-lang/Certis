@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { dismissToast, dispatch, go, openPerson, useClickOutside, useNow, useRoute, useStore, useToasts } from './hooks.js'
 import { Icon, Logo } from './icons.jsx'
 import { search } from './lib/store.js'
@@ -6,10 +6,8 @@ import { ChatView } from './Chat.jsx'
 import { AccountsView } from './Accounts.jsx'
 import { AccountDetail } from './AccountDetail.jsx'
 import { OpportunitiesPage, ContactsPage, TasksPage, MeetingsPage, NotesPage, NotificationsPage, SettingsPage, DeletedPage } from './Pages.jsx'
-import { CreateAccountModal } from './Accounts.jsx'
-import { RecordModal } from './RecordModal.jsx'
-import { CreatePersonModal, PersonOverlay, PersonPage } from './Person.jsx'
-import { GroupView, GroupsPage, NewGroupModal } from './Groups.jsx'
+import { PersonOverlay, PersonPage } from './Person.jsx'
+import { GroupView, GroupsPage } from './Groups.jsx'
 import { DashboardsPage, DuplicatesPage, InviteModal, MessagesPage, SearchPage } from './Extras.jsx'
 import { findDuplicates } from './lib/people.js'
 import { StoriesPage, StoryBoard } from './Story.jsx'
@@ -22,6 +20,7 @@ import { REPORT_PAGES } from './Reports.jsx'
 import { CelebrationWatcher, CertisBuddy, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
+import { AskCertis, CreateMenu, MsgButton, NAV_COLOR, NAV_GROUPS, NotifButton, colorFor, openNavFor, toggleGroup, useOpenGroups } from './Nav.jsx'
 import { GuidePage, Tour, TourPrompt, startTour, useNavTip, useTour } from './Guide.jsx'
 
 export default function App() {
@@ -56,11 +55,12 @@ export default function App() {
     case 'resources': page = id === 'new' ? <NewProjectPage accountId={sub} oppId={extra} key={`${sub || 'new'}-${extra || ''}`} /> : id ? <ProjectPage id={id} key={id} /> : <ResourcesPage />; break
     case 'learn': page = id === 'prep' ? <PrepPage accountId={sub} key={sub} /> : id ? <ArticlePage id={id} from={sub} key={`${id}-${sub || ''}`} /> : <LearnPage />; break
     case 'stories': page = id ? <StoryBoard id={id} autoplay={sub === 'play'} key={`${id}-${sub || ''}`} /> : <StoriesPage />; break
-    default: page = <ChatView chatId={id} key={id || 'home'} />
+    case 'chat': page = <ChatView chatId={id} key={id || 'home'} />; break
+    default: page = <AccountsView />
   }
   return (
     <div className="shell">
-      <Sidebar section={section || 'chat'} id={id} />
+      <Sidebar section={section || 'accounts'} id={id} />
       <main className="main">
         <MobileBar />
         {page}
@@ -69,6 +69,7 @@ export default function App() {
       <Tour />
       <OutreachRunner />
       <CelebrationWatcher />
+      <AskCertis />
       <MascotLayer />
       <Toasts />
     </div>
@@ -96,7 +97,7 @@ function Login() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const small = useMedia('(max-width: 860px)')
-  const signIn = (user) => { dispatch({ type: 'login', user }); go('/chat') }
+  const signIn = (user) => { dispatch({ type: 'login', user }); go('/accounts') }
   const google = async () => {
     if (!REAL_AUTH) {
       signIn({ name: 'Asha Rao', email: 'asha.rao@example.in' })
@@ -168,23 +169,41 @@ function BetaBadge() {
 
 // Defined outside Sidebar so React keeps the same links between renders (a component defined inside
 // another is remounted on every render, which swallowed clicks and dropped keyboard focus).
-function Item({ tip, to, icon, label, active, badge, extra }) {
+function Item({ tip, to, icon, label, active, badge, extra, color }) {
   return (
-    <a href={`#${to}`} className={`nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} data-nav={to} {...tip.bind(to)}>
-      <Icon name={icon} /> <span className="grow">{label}</span>{extra}{badge ? <span className="badge" aria-label={`${badge} ${label === 'Notifications' ? 'unread' : 'waiting'}`}>{badge}</span> : null}
+    <a href={`#${to}`} className={`nav-item ${active ? 'active' : ''}`} style={{ '--c': color || colorFor(to) }} aria-current={active ? 'page' : undefined} data-nav={to} {...tip.bind(to)}>
+      <span className="nav-ico" aria-hidden="true"><Icon name={icon} size={14} /></span> <span className="grow">{label}</span>{extra}{badge ? <span className="badge" aria-label={`${badge} waiting`}>{badge}</span> : null}
     </a>
   )
 }
 
 function GroupLink({ g, active }) {
   return (
-    <a href={`#/groups/${g.id}`} className={`nav-item ${active ? 'active' : ''}`}>
+    <a href={`#/groups/${g.id}`} className={`nav-item nav-sub ${active ? 'active' : ''}`} style={{ '--c': NAV_COLOR['/groups'] }} aria-current={active ? 'page' : undefined}>
       <span className="nav-emoji" aria-hidden="true">{g.emoji}</span> <span className="grow truncate">{g.name}</span>
     </a>
   )
 }
 
-const RAIL_LABEL = { guide: 'How to use Certis', notifications: 'Notifications', messages: 'Messages', outreach: 'Outreach', stories: 'Case story', rivals: 'Rival playbook', dashboards: 'Dashboards', learn: 'Knowledge base', resources: 'Resourcing', accounts: 'Accounts', groups: 'Groups', opportunities: 'Opportunities', contacts: 'Contacts', tasks: 'Tasks', meetings: 'Meetings', notes: 'Notes', chat: 'New chat' }
+// One collapsible menu group. Its items stay out of the way until you open it; the group holding the
+// page you are on opens by itself.
+function NavGroup({ g, open, children, extra }) {
+  const panelId = `nav-${g.id}`
+  return (
+    <div className={`nav-group${open ? ' open' : ''}`}>
+      <button type="button" className="nav-item nav-group-btn" style={{ '--c': g.color }} aria-expanded={open} aria-controls={panelId} onClick={() => toggleGroup(g.id)}>
+        <span className="nav-ico" aria-hidden="true"><Icon name={g.icon} size={14} /></span>
+        <span className="grow">{g.label}</span>
+        {!open && extra}
+        <Icon name="chevron" size={12} className="nav-chev" />
+      </button>
+      {open && <div id={panelId} className="nav-group-items">{children}</div>}
+    </div>
+  )
+}
+
+const RAIL = [['/guide', 'help'], ['/outreach', 'mail'], ...NAV_GROUPS.flatMap((g) => g.items.map(([p, ic]) => [p, ic]))]
+const RAIL_LABEL = { '/guide': 'How to use Certis', '/outreach': 'Outreach', ...Object.fromEntries(NAV_GROUPS.flatMap((g) => g.items.map(([p, , l]) => [p, l]))) }
 
 function Sidebar({ section, id }) {
   const state = useStore()
@@ -192,24 +211,26 @@ function Sidebar({ section, id }) {
   const [menu, setMenu] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [help, setHelp] = useState(false)
-  const [newGroup, setNewGroup] = useState(false)
   const [invite, setInvite] = useState(false)
   const menuRef = useClickOutside(() => setMenu(false))
   const helpRef = useClickOutside(() => setHelp(false))
   const tip = useNavTip()
-  const unread = state.notifications.filter((n) => !n.read).length
+  const groupsOpen = useOpenGroups()
   const live = state.meetings.find((m) => m.start <= now && now - m.start < 60 * 60 * 1000)
   const initials = state.user.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
   const narrow = useNarrow()
   const drawer = useDrawer()
   const tourOpen = useTour().open
   const navRef = useRef(null)
+  const path = section === 'dashboards' && id === 'cycles' ? '/dashboards/cycles' : `/${section}`
+  // Open the group that holds the page you are on.
+  useEffect(() => { openNavFor(path) }, [path])
   // Phones and tablets: the menu closes after you pick a page (unless the tour is showing it),
   // closes on Escape, and takes focus when it opens.
   useEffect(() => { if (!tourOpen) setDrawer(false) }, [section, id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!narrow || !drawer) return
-    const k = (e) => { if (e.key === 'Escape' && !tourOpen) { setDrawer(false); document.querySelector('.m-menu-btn')?.focus() } }
+    const k = (e) => { if (e.key === 'Escape' && !tourOpen && !document.querySelector('.popover')) { setDrawer(false); document.querySelector('.m-menu-btn')?.focus() } }
     window.addEventListener('keydown', k)
     if (!tourOpen) navRef.current?.querySelector('a, button')?.focus()
     return () => window.removeEventListener('keydown', k)
@@ -221,8 +242,10 @@ function Sidebar({ section, id }) {
     return (
       <nav className="sidebar collapsed" aria-label="Main">
         <button className="icon-btn" onClick={() => setCollapsed(false)} aria-label="Expand sidebar"><Icon name="collapse" className="flip" /></button>
-        {[['guide', 'help'], ['notifications', 'bell'], ['messages', 'inbox'], ['outreach', 'mail'], ['stories', 'film'], ['rivals', 'target'], ['dashboards', 'chart'], ['learn', 'book'], ['resources', 'briefcase'], ['accounts', 'building'], ['groups', 'people'], ['opportunities', 'rings'], ['contacts', 'person'], ['tasks', 'check'], ['meetings', 'calendar'], ['notes', 'note'], ['chat', 'chat']].map(([s, ic]) => (
-          <a key={s} href={`#/${s}`} className={`icon-btn ${section === s ? 'active' : ''}`} aria-label={RAIL_LABEL[s] || s} {...tip.bind(`/${s}`)}><Icon name={ic} /></a>
+        <NotifButton compact />
+        <MsgButton compact />
+        {RAIL.map(([p, ic]) => (
+          <a key={p} href={`#${p}`} className={`rail-btn ${path === p ? 'active' : ''}`} style={{ '--c': colorFor(p) }} aria-label={RAIL_LABEL[p]} aria-current={path === p ? 'page' : undefined} {...tip.bind(p)}><span className="nav-ico" aria-hidden="true"><Icon name={ic} size={14} /></span></a>
         ))}
         <CertisBuddy compact />
         {tip.node}
@@ -230,25 +253,28 @@ function Sidebar({ section, id }) {
     )
   }
 
-  const pending = state.outbox.filter((d) => d.status === 'pending').length
   const dups = findDuplicates(state).length
-  const shared = state.groups.filter((g) => g.visibility === 'shared')
-  const priv = state.groups.filter((g) => g.visibility === 'private')
+  const groupList = state.groups
+  const active = (p) => path === p && !(p === '/groups' && id)
 
   return (
     <>
     {narrow && drawer && <button type="button" className="m-scrim" aria-label="Close menu" tabIndex={-1} onClick={() => setDrawer(false)} />}
     <nav className={`sidebar${narrow ? ' drawer' : ''}`} aria-label="Main" {...drawerProps}>
       <div className="brand"><Logo size={20} /> <span className="brand-name">Certis</span> <BetaBadge />
-        {narrow && <button type="button" className="icon-btn m-close" aria-label="Close menu" onClick={() => { setDrawer(false); document.querySelector('.m-menu-btn')?.focus() }}><Icon name="x" /></button>}
+        <span className="grow" />
+        {narrow
+          ? <button type="button" className="icon-btn m-close" aria-label="Close menu" onClick={() => { setDrawer(false); document.querySelector('.m-menu-btn')?.focus() }}><Icon name="x" /></button>
+          : <button type="button" className="icon-btn" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar"><Icon name="collapse" /></button>}
       </div>
       <div className="side-top" ref={menuRef}>
         <button className="user-btn" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>
-          <span className="avatar">{initials}</span> {state.user.name}
+          <span className="avatar">{initials}</span> <span className="truncate">{state.user.name}</span>
         </button>
-        <div className="row">
+        <div className="top-icons">
+          <NotifButton />
+          <MsgButton />
           <CreateMenu />
-          {!narrow && <button className="icon-btn" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar"><Icon name="collapse" /></button>}
         </div>
         {menu && (
           <div className="menu user-menu" role="menu">
@@ -259,46 +285,25 @@ function Sidebar({ section, id }) {
         )}
       </div>
       <SearchBox />
-      <Item tip={tip} to="/guide" icon="help" label="How to use Certis" active={section === 'guide'} />
       <TourPrompt />
       {live && (
         <a className="live-chip" href={`#/meetings/${live.id}`}>
           <span className="truncate">{live.title}</span> <span className="now">● Now</span>
         </a>
       )}
-      <Item tip={tip} to="/notifications" icon="bell" label="Notifications" active={section === 'notifications'} badge={unread} />
-      <Item tip={tip} to="/messages" icon="inbox" label="Messages" active={section === 'messages'} badge={pending} />
-      <Item tip={tip} to="/outreach" icon="mail" label="Outreach" active={section === 'outreach'} />
-      <Item tip={tip} to="/stories" icon="film" label="Case story" active={section === 'stories'} />
-      <Item tip={tip} to="/rivals" icon="target" label="Rival playbook" active={section === 'rivals'} />
-      <Item tip={tip} to="/dashboards" icon="chart" label="Dashboards" active={section === 'dashboards' && id !== 'cycles'} />
-      <Item tip={tip} to="/dashboards/cycles" icon="clock" label="Sales cycles" active={section === 'dashboards' && id === 'cycles'} />
-      <Item tip={tip} to="/learn" icon="book" label="Knowledge base" active={section === 'learn'} />
-      <Item tip={tip} to="/resources" icon="briefcase" label="Resourcing" active={section === 'resources'} />
-      <Item tip={tip} to="/duplicates" icon="copy" label="Duplicates" active={section === 'duplicates'} extra={dups ? <span className="count">{dups}</span> : null} />
-      <div className="nav-label">Records</div>
-      <Item tip={tip} to="/accounts" icon="building" label="Accounts" active={section === 'accounts'} />
-      <Item tip={tip} to="/opportunities" icon="rings" label="Opportunities" active={section === 'opportunities'} />
-      <Item tip={tip} to="/contacts" icon="person" label="Contacts" active={section === 'contacts'} />
-      <Item tip={tip} to="/groups" icon="people" label="Groups" active={section === 'groups' && !id} />
-      <div className="nav-label">Shared with everyone</div>
-      {shared.map((g) => <GroupLink key={g.id} g={g} active={section === 'groups' && id === g.id} />)}
-      <div className="nav-label">Private</div>
-      {priv.map((g) => <GroupLink key={g.id} g={g} active={section === 'groups' && id === g.id} />)}
-      <button className="nav-item nav-btn" onClick={() => setNewGroup(true)}><Icon name="plus" /> New group</button>
-      <div className="nav-label">Resources</div>
-      <Item tip={tip} to="/tasks" icon="check" label="Tasks" active={section === 'tasks'} />
-      <Item tip={tip} to="/meetings" icon="calendar" label="Meetings" active={section === 'meetings'} />
-      <Item tip={tip} to="/notes" icon="note" label="Notes" active={section === 'notes'} />
-      <div className="nav-label">Chats</div>
-      <a href="#/chat" className={`nav-item ${section === 'chat' && !id ? 'active' : ''}`} data-nav="/chat" {...tip.bind('/chat')}><Icon name="plus" /> New chat</a>
-      <div className="chat-list">
-        {state.chats.map((c) => (
-          <a key={c.id} href={`#/chat/${c.id}`} className={`nav-item ${section === 'chat' && id === c.id ? 'active' : ''}`} title={c.title}>
-            <Icon name="chat" /> <span className="truncate">{c.title}</span>
-          </a>
-        ))}
-      </div>
+      <Item tip={tip} to="/outreach" icon="mail" label="Outreach" active={active('/outreach')} />
+      {NAV_GROUPS.map((g) => (
+        <NavGroup key={g.id} g={g} open={!!groupsOpen[g.id]}
+          extra={g.id === 'records' && dups ? <span className="count" aria-label={`${dups} possible duplicates`}>{dups}</span> : <span className="count" aria-hidden="true">{g.items.length}</span>}>
+          {g.items.map(([p, ic, label]) => (
+            <Fragment key={p}>
+              <Item tip={tip} to={p} icon={ic} label={label} active={active(p)}
+                extra={p === '/duplicates' && dups ? <span className="count">{dups}</span> : null} />
+              {p === '/groups' && section === 'groups' && groupList.map((gr) => <GroupLink key={gr.id} g={gr} active={id === gr.id} />)}
+            </Fragment>
+          ))}
+        </NavGroup>
+      ))}
       <div className="side-bottom" ref={helpRef}>
         {state.importStatus && (
           <div className="import-card" role="status">
@@ -306,9 +311,10 @@ function Sidebar({ section, id }) {
             <span className="muted">{state.importStatus.count} account{state.importStatus.count === 1 ? '' : 's'} imported from your file</span>
           </div>
         )}
+        <Item tip={tip} to="/guide" icon="help" label="How to use Certis" active={active('/guide')} />
         <CertisBuddy />
         <div className="row between">
-          <button className="nav-item nav-btn" onClick={() => setInvite(true)}><Icon name="personPlus" /> Invite members</button>
+          <button className="nav-item nav-btn" style={{ '--c': '#0f766e' }} onClick={() => setInvite(true)}><span className="nav-ico" aria-hidden="true"><Icon name="personPlus" size={14} /></span> Invite members</button>
           <button className="icon-btn" aria-label="Help" aria-expanded={help} onClick={() => setHelp((h) => !h)}><Icon name="help" /></button>
         </div>
         {help && (
@@ -320,7 +326,6 @@ function Sidebar({ section, id }) {
           </div>
         )}
       </div>
-      {newGroup && <NewGroupModal onClose={() => setNewGroup(false)} />}
       {invite && <InviteModal onClose={() => setInvite(false)} />}
       {tip.node}
     </nav>
@@ -328,46 +333,22 @@ function Sidebar({ section, id }) {
   )
 }
 
-// The top bar on phones and tablets: menu button, logo, notifications and Certis.
+// The top bar on phones and tablets: menu button, logo, notifications, messages and Certis.
 function MobileBar() {
   const narrow = useNarrow()
   const drawer = useDrawer()
-  const state = useStore()
   if (!narrow) return null
-  const unread = state.notifications.filter((n) => !n.read).length
   return (
     <header className="m-bar">
       <button type="button" className="icon-btn m-menu-btn" aria-label="Open menu" aria-expanded={drawer} aria-controls="main-nav" onClick={() => setDrawer(true)}>
         <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
       </button>
-      <a href="#/chat" className="m-brand" aria-label="Certis home"><Logo size={24} /><span>Certis</span></a>
+      <a href="#/accounts" className="m-brand" aria-label="Certis home"><Logo size={24} /><span>Certis</span></a>
       <span className="m-spacer" />
-      <a href="#/notifications" className="icon-btn m-bell" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}>
-        <Icon name="bell" />{unread > 0 && <span className="m-dot">{unread > 9 ? '9+' : unread}</span>}
-      </a>
+      <NotifButton />
+      <MsgButton />
       <CertisBuddy compact />
     </header>
-  )
-}
-
-function CreateMenu() {
-  const [open, setOpen] = useState(false)
-  const [modal, setModal] = useState(null)
-  const ref = useClickOutside(() => setOpen(false))
-  return (
-    <div className="rel" ref={ref}>
-      <button className="icon-btn" aria-label="Create new record" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Icon name="plus" /></button>
-      {open && (
-        <div className="menu" role="menu" style={{ top: 30, left: 0 }}>
-          <button role="menuitem" onClick={() => { setOpen(false); setModal('person') }}><Icon name="person" /> Person</button>
-          <button role="menuitem" onClick={() => { setOpen(false); setModal('company') }}><Icon name="building" /> Company</button>
-          <button role="menuitem" onClick={() => { setOpen(false); setModal('task') }}><Icon name="check" /> Task</button>
-        </div>
-      )}
-      {modal === 'person' && <CreatePersonModal onClose={() => setModal(null)} />}
-      {modal === 'company' && <CreateAccountModal onClose={() => setModal(null)} />}
-      {modal === 'task' && <RecordModal kind="task" onClose={() => setModal(null)} />}
-    </div>
   )
 }
 

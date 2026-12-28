@@ -8,12 +8,12 @@ export const THINK_MS = 700
 const running = new Map() // chatId -> timer, so Stop can cancel a reply
 
 // Starts a chat (or continues one) and runs the assistant. Used by the chat page and the account page.
-export function sendMessage({ chatId, text, attachment, scopeAccountId }) {
+export function sendMessage({ chatId, text, attachment, scopeAccountId, stay }) {
   let id = chatId
   if (!id) {
     id = uid('chat')
     dispatch({ type: 'addChat', chat: { id, title: chatTitle(text), messages: [], pending: null, scopeAccountId: scopeAccountId || null, createdAt: Date.now() } })
-    go(`/chat/${id}`)
+    if (!stay) go(`/chat/${id}`)
   }
   const chat = getState().chats.find((c) => c.id === id)
   dispatch({ type: 'appendMessage', chatId: id, message: { id: uid('msg'), role: 'user', text, attachment: attachment ? { name: attachment.name } : null } })
@@ -35,7 +35,7 @@ export function sendMessage({ chatId, text, attachment, scopeAccountId }) {
   return id
 }
 
-function stop(chatId) {
+export function stopReply(chatId) {
   const r = running.get(chatId)
   if (!r) return
   clearTimeout(r.timer)
@@ -109,13 +109,13 @@ export function ChatView({ chatId }) {
         )}
       </div>
 
-      <Composer working={working} scope={scope} onStop={() => stop(chatId)}
+      <Composer working={working} scope={scope} onStop={() => stopReply(chatId)}
         onSend={(text, attachment) => sendMessage({ chatId: chat?.id, text, attachment })} />
     </div>
   )
 }
 
-export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Certis', compact }) {
+export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Certis', compact, inputId = 'composer-input', onPickChat }) {
   const state = useStore()
   const [text, setText] = useState('')
   const [file, setFile] = useState(null)
@@ -143,8 +143,8 @@ export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Ce
           <button className="icon-btn tiny" aria-label={`Remove ${file.name}`} onClick={() => setFile(null)}><Icon name="x" size={11} /></button>
         </div>
       )}
-      <label htmlFor="composer-input" className="sr-only">Message</label>
-      <textarea id="composer-input" rows={1} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)}
+      <label htmlFor={inputId} className="sr-only">Message</label>
+      <textarea id={inputId} rows={1} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }} />
       <div className="composer-bar">
         <div className="row gap" ref={histRef}>
@@ -153,7 +153,7 @@ export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Ce
             <div className="menu history-menu" role="menu">
               <div className="nav-label">Recent chats</div>
               {state.chats.length ? state.chats.slice(0, 8).map((c) => (
-                <button key={c.id} role="menuitem" onClick={() => { setHistory(false); go(`/chat/${c.id}`) }}>{c.title}</button>
+                <button key={c.id} role="menuitem" onClick={() => { setHistory(false); onPickChat ? onPickChat(c.id) : go(`/chat/${c.id}`) }}>{c.title}</button>
               )) : <div className="empty-mini muted">No chats yet</div>}
             </div>
           )}
@@ -171,7 +171,7 @@ export function Composer({ onSend, working, onStop, scope, placeholder = 'Ask Ce
   )
 }
 
-function Message({ m, chatId }) {
+export function Message({ m, chatId }) {
   if (m.role === 'user') {
     return (
       <div className="msg-user">

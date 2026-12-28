@@ -136,7 +136,7 @@ export function CertisBuddy({ compact = false }) {
 // A friendly hello right after a real Google sign-in ("Welcome, Asha!"). Respects the Settings switch.
 export function welcome(name) {
   const first = (name || '').trim().split(/\s+/)[0]
-  celebrate({ key: 'welcome', kind: 'hello', title: first ? `Welcome, ${first}!` : 'Welcome to Certis!', body: 'Good to see you. Ask me anything below, and I will cheer right here when you win a deal.' })
+  celebrate({ key: 'welcome', kind: 'hello', title: first ? `Welcome, ${first}!` : 'Welcome to Certis!', body: 'Good to see you. Ask me anything with the Certis button at the bottom right, and I will cheer right here when you win a deal.' })
 }
 
 // The waving Certis on the login page: waves once when the page opens, and again when you
