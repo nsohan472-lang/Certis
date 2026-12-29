@@ -180,7 +180,7 @@ function BetaBadge() {
       {pos && (
         <div className="beta-pop" role="dialog" aria-label="About the beta" style={{ top: pos.top, left: pos.left, width: pos.width }}>
           <strong>Certis is in beta</strong>
-          <p>Case story, Dashboards, voice and the assistant are early versions. The sample data is synthetic and WhatsApp is simulated. Gmail, Telegram and Slack bring in real messages only after you connect them in Settings.</p>
+          <p>Case story, Dashboards, voice and the assistant are early versions. The sample data is synthetic and WhatsApp is simulated. Gmail brings in real messages only after you connect it in Settings. Telegram and Slack are still being set up.</p>
           <p className="muted">Nothing reaches a customer until you approve it in Messages.</p>
         </div>
       )}

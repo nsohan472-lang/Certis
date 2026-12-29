@@ -3,10 +3,11 @@
 // straight away, logged, with Undo. Anything else waits in "To review", with a suggested company when the email
 // domain or the chat title points to one. Imported messages live only in this browser's saved state.
 
+// beta: true shows a Beta badge in Settings. Remove it once the source is set up and tested.
 export const SOURCES = {
   gmail: { label: 'Gmail', kind: 'email', icon: 'mail' },
-  telegram: { label: 'Telegram', kind: 'telegram', icon: 'send' },
-  slack: { label: 'Slack', kind: 'slack', icon: 'slack' },
+  telegram: { label: 'Telegram', kind: 'telegram', icon: 'plane', beta: true },
+  slack: { label: 'Slack', kind: 'slack', icon: 'slack', beta: true },
 }
 const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'outlook.com', 'hotmail.com', 'live.com', 'icloud.com', 'rediffmail.com', 'proton.me', 'protonmail.com', 'zoho.com', 'aol.com'])
 

@@ -82,8 +82,10 @@ test('Telegram and Slack are for the owner only', async () => {
   globalThis.fetch = async () => { calls.push(1); return reply(200, { ok: true, result: [] }) }
   let res = fakeRes(); await telegram(req({ action: 'sync' }, 'other'), res, ENV)
   assert.equal(res.statusCode, 403); assert.equal(calls.length, 0)
+  assert.equal(res.body.error, 'Telegram is in beta and only works for the owner of this Certis for now.')
   res = fakeRes(); await slack(req({ action: 'sync' }, 'other'), res, ENV)
   assert.equal(res.statusCode, 403)
+  assert.equal(res.body.error, 'Slack is in beta and only works for the owner of this Certis for now.')
   assert.equal(isOwner({ email: 'second@example.in' }, ENV), true)
   assert.equal(isOwner({ email: 'nobody@example.in' }, ENV), false)
   assert.equal(isOwner({ email: 'owner@example.in' }, {}), false)

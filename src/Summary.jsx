@@ -9,7 +9,7 @@ import { dealSummary, factsText } from './lib/summary.js'
 import { callApi } from './Voice.jsx'
 
 const day = (ts) => new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-const CH_ICON = { gmail: 'mail', whatsapp: 'whatsapp', telegram: 'send', slack: 'slack', call: 'phone', meeting: 'calendar', stage: 'rings' }
+const CH_ICON = { gmail: 'mail', whatsapp: 'whatsapp', telegram: 'plane', slack: 'slack', call: 'phone', meeting: 'calendar', stage: 'rings' }
 
 export function useDealSummary(oppId) {
   const state = useStore()

@@ -10,7 +10,7 @@ import { personDefaults } from './people.js'
 export const STORY_CHANNELS = [
   { key: 'gmail', label: 'Gmail', icon: 'mail' },
   { key: 'slack', label: 'Slack', icon: 'slack' },
-  { key: 'telegram', label: 'Telegram', icon: 'send' },
+  { key: 'telegram', label: 'Telegram', icon: 'plane' },
   { key: 'whatsapp', label: 'WhatsApp', icon: 'whatsapp' },
   { key: 'call', label: 'Calls', icon: 'phone' },
   { key: 'meeting', label: 'Meetings', icon: 'calendar' },

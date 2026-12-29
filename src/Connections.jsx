@@ -47,10 +47,10 @@ function announce(source) {
 function Card({ source, status, detail, children, busy, error }) {
   const s = SOURCES[source]
   return (
-    <article className={`conn-card${status === 'on' ? ' on' : ''}`} aria-labelledby={`conn-${source}`}>
+    <article className={`conn-card${status === 'on' ? ' on' : ''}`} aria-labelledby={`conn-${source}${s.beta ? ` conn-${source}-beta` : ''}`}>
       <div className="conn-top">
         <span className={`conn-ico conn-${source}`} aria-hidden="true"><Icon name={s.icon} size={16} /></span>
-        <span className="conn-name"><strong id={`conn-${source}`}>{s.label}</strong><span className={`conn-state ${status}`}>{status === 'on' ? 'Connected' : 'Not connected'}</span></span>
+        <span className="conn-name"><span className="conn-title"><strong id={`conn-${source}`}>{s.label}</strong>{s.beta && <span id={`conn-${source}-beta`} className="tag-beta">Beta</span>}</span><span className={`conn-state ${status}`}>{status === 'on' ? 'Connected' : 'Not connected'}</span></span>
       </div>
       <p className="muted conn-detail">{detail}</p>
       {error && <p className="error conn-error" role="alert">{error}</p>}
@@ -120,7 +120,7 @@ export function ConnectionsSection({ focus }) {
 
   return (
     <section ref={ref} id="connections" className="conn" aria-labelledby="conn-h">
-      <h2 id="conn-h" className="h-sm">Connections</h2>
+      <h2 id="conn-h" className="h-sm set-h">Connections</h2>
       <p className="muted">Bring emails and chats into your deals. Certis only reads them: nothing is ever sent from here. Messages from people Certis knows (by email, or Telegram username) go straight onto their deal, and you can undo it. The rest wait below for you to place. Imported messages are kept in this browser only.</p>
       <div className="conn-grid">
         <Card source="gmail" status={c.gmail ? 'on' : 'off'} busy={busy.startsWith('gmail')} error={error.gmail}
@@ -129,17 +129,17 @@ export function ConnectionsSection({ focus }) {
           {c.gmail && <button type="button" className="btn btn-sm btn-ghost" onClick={() => disconnect('gmail')}>Disconnect and delete</button>}
         </Card>
         <Card source="telegram" status={c.telegram ? 'on' : 'off'} busy={busy.startsWith('telegram')} error={error.telegram}
-          detail={c.telegram ? `${c.telegram.account} · ${synced({ ...c.telegram, src: 'telegram' })}. Telegram keeps new messages for 24 hours, so sync at least daily.` : 'Your Certis bot reads groups you add it to, and messages forwarded to it. It cannot read your private chats.'}>
+          detail={c.telegram ? `${c.telegram.account} · ${synced({ ...c.telegram, src: 'telegram' })}. Telegram keeps new messages for 24 hours, so sync at least daily.` : 'Your Certis bot reads groups you add it to, and messages forwarded to it. It cannot read your private chats. In beta: still being set up.'}>
           {c.telegram
             ? <button type="button" className="btn btn-sm btn-primary" onClick={tgSync} disabled={!!busy}>{busy === 'telegram:sync' ? 'Syncing…' : 'Sync now'}</button>
-            : <button type="button" className="btn btn-sm btn-primary" onClick={tgConnect} disabled={!!busy}>{busy === 'telegram:connect' ? 'Connecting…' : 'Connect Telegram'}</button>}
+            : <button type="button" className="btn btn-sm" onClick={tgConnect} disabled={!!busy}>{busy === 'telegram:connect' ? 'Connecting…' : 'Connect Telegram'}</button>}
           {c.telegram && <button type="button" className="btn btn-sm btn-ghost" onClick={() => disconnect('telegram')}>Disconnect and delete</button>}
         </Card>
         <Card source="slack" status={c.slack ? 'on' : 'off'} busy={busy.startsWith('slack')} error={error.slack}
-          detail={c.slack ? `${c.slack.account}${c.slack.channels?.length ? ` · ${c.slack.channels.length} channel${c.slack.channels.length === 1 ? '' : 's'}` : ''} · ${synced({ ...c.slack, src: 'slack' })}` : 'Reads the channels your Certis Slack app is invited to, including channels shared with customers.'}>
+          detail={c.slack ? `${c.slack.account}${c.slack.channels?.length ? ` · ${c.slack.channels.length} channel${c.slack.channels.length === 1 ? '' : 's'}` : ''} · ${synced({ ...c.slack, src: 'slack' })}` : 'Reads the channels your Certis Slack app is invited to, including channels shared with customers. In beta: still being set up.'}>
           {c.slack
             ? <button type="button" className="btn btn-sm btn-primary" onClick={slackSync} disabled={!!busy}>{busy === 'slack:sync' ? 'Syncing…' : 'Sync now'}</button>
-            : <button type="button" className="btn btn-sm btn-primary" onClick={slackConnect} disabled={!!busy}>{busy === 'slack:connect' ? 'Connecting…' : 'Connect Slack'}</button>}
+            : <button type="button" className="btn btn-sm" onClick={slackConnect} disabled={!!busy}>{busy === 'slack:connect' ? 'Connecting…' : 'Connect Slack'}</button>}
           {c.slack && <button type="button" className="btn btn-sm btn-ghost" onClick={() => disconnect('slack')}>Disconnect and delete</button>}
         </Card>
       </div>

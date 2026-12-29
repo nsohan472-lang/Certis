@@ -36,7 +36,7 @@ export default async function handler(req, res, env = process.env) {
   const ok = await guard(req, res)
   if (!ok) return
   const { user, body } = ok
-  if (!isOwner(user, env)) return send(res, 403, { error: 'Only the owner of this Certis can sync Slack. Ask them to add your email to CONNECTOR_OWNER_EMAILS.' })
+  if (!isOwner(user, env)) return send(res, 403, { error: 'Slack is in beta and only works for the owner of this Certis for now.' })
   const token = env.SLACK_BOT_TOKEN
   if (!token) return send(res, 503, { error: 'Slack is not set up yet: add SLACK_BOT_TOKEN in Vercel.' })
   try {

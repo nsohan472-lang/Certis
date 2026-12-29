@@ -10,7 +10,7 @@ export const NAV_HINTS = {
   '/opportunities': 'Your deals, people and companies in one place. Switch between Deals, People and Companies at the top, and create a person or an opportunity (with a new company if needed) from any of them.',
   '/tasks': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings. The assistant can turn meeting notes into tasks.',
   '/meetings': 'Tasks and meetings in one place. Switch between your to-dos (with due dates) and your past and upcoming meetings.',
-  '/settings': 'Settings: your name, Connections (Gmail, Telegram and Slack bring emails and chats into your deals) and the Certis mascot.',
+  '/settings': 'Settings: your name, Connections (Gmail, plus Telegram and Slack in beta, bring emails and chats into your deals) and the Certis mascot.',
   '/logout': 'Log out of Certis.',
   '/chat': 'The full chat view. Start a conversation with the assistant. Ask about your pipeline, or have it draft messages and update records.',
 }

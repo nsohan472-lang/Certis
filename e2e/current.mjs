@@ -487,6 +487,45 @@ flow('a11y-basics', async ({ page, check }) => {
   await check('images have alt attributes', async () => assert.equal(await page.locator('img:not([alt])').count(), 0))
 })
 
+// Text or controls that sit under the Back button.
+const underBack = (p) => p.evaluate(() => {
+  const back = document.querySelector('.back-btn'); if (!back) return ['no Back button']
+  const b = back.getBoundingClientRect(); const bad = []
+  const hit = (r) => r.width > 0 && r.height > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top
+  const walk = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) {
+    const n = walk.currentNode; if (!n.textContent.trim() || back.contains(n) || n.parentElement.closest('.sr-only, style')) continue
+    const r = document.createRange(); r.selectNodeContents(n)
+    if ([...r.getClientRects()].some(hit)) bad.push(n.textContent.trim().slice(0, 40))
+  }
+  for (const e of document.querySelectorAll('main button, main a, main .icon')) if (!back.contains(e) && !e.contains(back) && hit(e.getBoundingClientRect())) bad.push(e.outerHTML.slice(0, 60))
+  return bad
+})
+const BACK_PAGES = ['/contacts', '/accounts', '/accounts/acc_sgm', '/accounts/acc_kaveri', '/people/con_ravi', '/dashboards', '/dashboards/forecast', '/dashboards/cycles', '/stories', '/stories/acc_kaveri', '/tasks', '/meetings', '/outreach', '/messages', '/notifications', '/settings', '/search/a', '/chat']
+const backFlow = async ({ page, check }) => {
+  await login(page)
+  for (const h of BACK_PAGES) await check(`Back covers nothing on ${h}`, async () => { await nav(page, h); await page.waitForTimeout(600); if (await page.locator('.back-btn').count()) assert.deepEqual(await underBack(page), []) })
+  await check('company page has a Back button', async () => { await nav(page, '/accounts/acc_sgm'); await vis(page.locator('.back-btn')) })
+}
+flow('back-1360', backFlow)
+flow('back-390', backFlow, { viewport: { width: 390, height: 844 } })
+
+flow('connector-beta', async ({ page, ctx, check }) => {
+  const plain = 'Telegram is in beta and only works for the owner of this Certis for now.'
+  await ctx.route('**/api/telegram', (r) => r.fulfill({ status: 403, json: { error: plain } }))
+  await ctx.route('**/api/slack', (r) => r.fulfill({ status: 503, json: { error: 'Slack is not set up yet: add SLACK_BOT_TOKEN in Vercel.' } }))
+  await login(page); await nav(page, '/settings')
+  const card = (n) => page.locator('.conn-card', { has: page.locator(`strong:text-is("${n}")`) })
+  await check('Beta on Telegram and Slack, not on Gmail', async () => {
+    for (const n of ['Telegram', 'Slack']) { await vis(page.getByRole('article', { name: `${n} Beta`, exact: true })); await vis(card(n).getByText('In beta: still being set up.')) }
+    assert.equal(await card('Gmail').locator('.tag-beta').count(), 0); await vis(page.getByRole('article', { name: 'Gmail', exact: true }))
+  })
+  await check('Gmail is the only filled Connect button', async () => assert.deepEqual(await page.locator('.conn-card .btn-primary').allInnerTexts(), ['Connect Gmail']))
+  await check('a refused Telegram connect says why on the card', async () => { await card('Telegram').getByRole('button', { name: 'Connect Telegram' }).click(); await vis(card('Telegram').getByRole('alert').filter({ hasText: plain })); await vis(card('Telegram').getByText('Not connected')) })
+  await check('a Slack that is not set up says so on the card', async () => { await card('Slack').getByRole('button', { name: 'Connect Slack' }).click(); await vis(card('Slack').getByRole('alert').filter({ hasText: 'Slack is not set up yet' })); assert.equal(await card('Slack').getByRole('button', { name: 'Connect Slack' }).isEnabled(), true) })
+  await check('email is read-only and says where it comes from', async () => { assert.equal(await page.getByLabel('Email', { exact: true }).isEditable(), false); await vis(page.getByText('From your sign-in.')) })
+}, { ignoreErrors: /status of (403|503)/ })
+
 // ---------------- run ----------------
 const only = process.argv.slice(2)
 browser = await chromium.launch({ channel: 'chrome', args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] })

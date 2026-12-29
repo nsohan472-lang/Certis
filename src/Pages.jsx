@@ -276,11 +276,12 @@ export function SettingsPage({ focus = '' }) {
           <label className="field-label" htmlFor="set-name">Your name</label>
           <input id="set-name" value={name} onChange={(e) => setName(e.target.value)} />
           <label className="field-label" htmlFor="set-email">Email</label>
-          <input id="set-email" value={state.user.email} disabled />
+          <input id="set-email" className="is-readonly" value={state.user.email} readOnly aria-describedby="set-email-hint" />
+          <p id="set-email-hint" className="field-hint">From your sign-in. It can’t be changed here.</p>
           <div className="modal-foot"><button className="btn btn-primary" type="submit">Save</button></div>
         </form>
         <ConnectionsSection focus={focus === 'connections'} />
-        <h2 className="h-sm">Certis, the mascot</h2>
+        <h2 className="h-sm set-h">Certis, the mascot</h2>
         <MascotSetting />
       </div>
     </div>
