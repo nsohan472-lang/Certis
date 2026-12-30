@@ -3,7 +3,7 @@
 // can see who tried the prototype. Database rules let a person write only their own records,
 // and nobody can read them from the app: they are viewed in the Firebase console.
 // On localhost the sign-in stays simulated so the e2e suite runs offline; add ?auth=google to try
-// the real one locally (the choice is remembered until ?auth=demo).
+// the real one locally (the choice is remembered until ?auth=demo). Everywhere else it is always Google.
 export const firebaseConfig = {
   apiKey: 'AIzaSyCKbvHan3fJ52FY3i0EGTgrjsCVVOL66yU',
   authDomain: 'certis-crm-bco45.firebaseapp.com',
@@ -16,13 +16,14 @@ export const firebaseConfig = {
 
 const LOCAL = typeof location !== "undefined" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)
 function pick() {
+  if (!LOCAL) return true // the live app: nothing in the address or in storage can switch Google off
   try {
     const q = new URLSearchParams(location.search).get("auth")
     if (q === "google" || q === "demo") localStorage.setItem("certis-auth", q)
     const saved = localStorage.getItem("certis-auth")
     if (saved) return saved === "google"
   } catch { /* private mode */ }
-  return !LOCAL
+  return false
 }
 export const REAL_AUTH = typeof window !== "undefined" && pick()
 
@@ -63,6 +64,15 @@ export async function signInWithGoogle() {
     await db.push(db.ref(d, `signins/${user.uid}`), { at: db.serverTimestamp(), email: user.email, device: navigator.userAgent.slice(0, 200) })
   } catch (e) { console.warn("Could not record the sign-in", e?.code || e) }
   return { name, email: user.email }
+}
+
+// False only when Google says nobody is signed in. If it cannot be checked (offline, say), keep the person in.
+export async function hasGoogleSession() {
+  try {
+    const { a } = await load()
+    await a.authStateReady()
+    return !!a.currentUser
+  } catch { return true }
 }
 
 export async function signOutGoogle() {

@@ -14,7 +14,7 @@ import { FestivalCompose, OutreachPage, OutreachRunner } from './Outreach.jsx'
 import { REPORT_MOVED, REPORT_PAGES } from './Reports.jsx'
 const LeaderboardLanding = REPORT_PAGES.leaderboard
 import { CelebrationWatcher, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
-import { REAL_AUTH, authMessage, signInWithGoogle, signOutGoogle } from './auth.js'
+import { REAL_AUTH, authMessage, hasGoogleSession, signInWithGoogle, signOutGoogle } from './auth.js'
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
 import { AskCertis, MsgButton, NAV_GROUPS, NotifButton, SectionTabs, colorFor, groupFor, navPathOf } from './Nav.jsx'
 import { Tour, useNavTip, useTour } from './Guide.jsx'
@@ -31,6 +31,12 @@ export default function App() {
   // Reports that were merged or removed: send old links to the tab that holds them now.
   const moved = route.startsWith('/dashboards/') ? REPORT_MOVED[route.split('/')[2]] : null
   useEffect(() => { if (moved) window.location.replace(`#${moved}`) }, [moved])
+  // A saved user with no Google session behind it (the old pretend sign-in) goes back to the login screen.
+  const savedEmail = state.user?.email
+  useEffect(() => {
+    if (!REAL_AUTH || !savedEmail) return
+    hasGoogleSession().then((ok) => { if (!ok) dispatch({ type: 'logout' }) })
+  }, [savedEmail])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
   let page
