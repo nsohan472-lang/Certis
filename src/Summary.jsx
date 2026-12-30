@@ -1,6 +1,7 @@
 // A deal's summary: opened from the Summary button on a deal (table row or card), and shown at the top of the
 // deal's case story. Built from Certis's own data (lib/summary.js); "Rewrite with Sarvam" is optional.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { track } from './lib/track.js'
 import { useNow, useStore } from './hooks.js'
 import { Icon } from './icons.jsx'
 import { Modal } from './Accounts.jsx'
@@ -69,6 +70,7 @@ export function SummaryBody({ s, compact = false }) {
 
 export function DealSummaryModal({ oppId, onClose }) {
   const s = useDealSummary(oppId)
+  useEffect(() => { track('Deal summary opened') }, [])
   return (
     <Modal title={s ? `Summary: ${s.opp.name}` : 'Summary'} icon="doc" onClose={onClose}>
       <div className="sum-modal">

@@ -3,6 +3,7 @@
 // Whatever is heard goes into a text box or a form first, so a person checks it before anything happens.
 import { useEffect, useRef, useState } from 'react'
 import { getIdToken } from './auth.js'
+import { track } from './lib/track.js'
 import { Icon } from './icons.jsx'
 
 export const MAX_SECONDS = 30
@@ -81,6 +82,7 @@ export function useVoice({ onText, max = MAX_SECONDS }) {
         const audio = await toBase64(new Blob(chunks, { type }))
         const { text } = await callApi('voice', { action: 'stt', audio, mime: type })
         if (!text?.trim()) throw new Error('I did not catch that. Try again, a little closer to the microphone.')
+        track('Voice used')
         cb.current(text.trim())
       } catch (e) {
         setError(e.message)

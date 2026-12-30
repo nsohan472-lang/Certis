@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { reduce, seedState } from './lib/store.js'
 import { seedResources } from './lib/resources.js'
 import { seedOutreach } from './lib/outreach.js'
+import { eventsFor, track } from './lib/track.js'
 
 const KEY = 'certis-crm-v1'
 
@@ -27,7 +28,10 @@ const listeners = new Set()
 
 export function dispatch(action) {
   const actions = Array.isArray(action) ? action : [action]
-  for (const a of actions) state = reduce(state, a)
+  for (const a of actions) {
+    for (const [event, props] of eventsFor(a, state)) track(event, props)
+    state = reduce(state, a)
+  }
   try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* storage full or blocked */ }
   listeners.forEach((l) => l())
 }

@@ -8,6 +8,7 @@ import { Icon } from './icons.jsx'
 import { relTime } from './lib/store.js'
 import { SOURCES, gmailToMessage, importedCount } from './lib/connectors.js'
 import { connectGmail } from './auth.js'
+import { track } from './lib/track.js'
 import { callApi } from './Voice.jsx'
 import { CreateOpportunityModal } from './RecordModal.jsx'
 
@@ -125,21 +126,21 @@ export function ConnectionsSection({ focus }) {
       <div className="conn-grid">
         <Card source="gmail" status={c.gmail ? 'on' : 'off'} busy={busy.startsWith('gmail')} error={error.gmail}
           detail={c.gmail ? `${c.gmail.account || own} · ${synced({ ...c.gmail, src: 'gmail' })}` : 'Reads the last 14 days of your inbox and sent mail (not promotions or social). Google asks you to allow read-only access.'}>
-          <button type="button" className="btn btn-sm btn-primary" onClick={gmailSync} disabled={!!busy}>{busy === 'gmail:sync' ? 'Syncing…' : c.gmail ? 'Sync now' : 'Connect Gmail'}</button>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => { if (!c.gmail) track('Connect pressed', { source: 'gmail' }); gmailSync() }} disabled={!!busy}>{busy === 'gmail:sync' ? 'Syncing…' : c.gmail ? 'Sync now' : 'Connect Gmail'}</button>
           {c.gmail && <button type="button" className="btn btn-sm btn-ghost" onClick={() => disconnect('gmail')}>Disconnect and delete</button>}
         </Card>
         <Card source="telegram" status={c.telegram ? 'on' : 'off'} busy={busy.startsWith('telegram')} error={error.telegram}
           detail={c.telegram ? `${c.telegram.account} · ${synced({ ...c.telegram, src: 'telegram' })}. Telegram keeps new messages for 24 hours, so sync at least daily.` : 'Your Certis bot reads groups you add it to, and messages forwarded to it. It cannot read your private chats. In beta: still being set up.'}>
           {c.telegram
             ? <button type="button" className="btn btn-sm btn-primary" onClick={tgSync} disabled={!!busy}>{busy === 'telegram:sync' ? 'Syncing…' : 'Sync now'}</button>
-            : <button type="button" className="btn btn-sm" onClick={tgConnect} disabled={!!busy}>{busy === 'telegram:connect' ? 'Connecting…' : 'Connect Telegram'}</button>}
+            : <button type="button" className="btn btn-sm" onClick={() => { track('Connect pressed', { source: 'telegram' }); tgConnect() }} disabled={!!busy}>{busy === 'telegram:connect' ? 'Connecting…' : 'Connect Telegram'}</button>}
           {c.telegram && <button type="button" className="btn btn-sm btn-ghost" onClick={() => disconnect('telegram')}>Disconnect and delete</button>}
         </Card>
         <Card source="slack" status={c.slack ? 'on' : 'off'} busy={busy.startsWith('slack')} error={error.slack}
           detail={c.slack ? `${c.slack.account}${c.slack.channels?.length ? ` · ${c.slack.channels.length} channel${c.slack.channels.length === 1 ? '' : 's'}` : ''} · ${synced({ ...c.slack, src: 'slack' })}` : 'Reads the channels your Certis Slack app is invited to, including channels shared with customers. In beta: still being set up.'}>
           {c.slack
             ? <button type="button" className="btn btn-sm btn-primary" onClick={slackSync} disabled={!!busy}>{busy === 'slack:sync' ? 'Syncing…' : 'Sync now'}</button>
-            : <button type="button" className="btn btn-sm" onClick={slackConnect} disabled={!!busy}>{busy === 'slack:connect' ? 'Connecting…' : 'Connect Slack'}</button>}
+            : <button type="button" className="btn btn-sm" onClick={() => { track('Connect pressed', { source: 'slack' }); slackConnect() }} disabled={!!busy}>{busy === 'slack:connect' ? 'Connecting…' : 'Connect Slack'}</button>}
           {c.slack && <button type="button" className="btn btn-sm btn-ghost" onClick={() => disconnect('slack')}>Disconnect and delete</button>}
         </Card>
       </div>

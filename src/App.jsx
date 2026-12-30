@@ -15,6 +15,7 @@ import { REPORT_MOVED, REPORT_PAGES } from './Reports.jsx'
 const LeaderboardLanding = REPORT_PAGES.leaderboard
 import { CelebrationWatcher, LoginMascot, MascotLayer, welcome } from './Mascot.jsx'
 import { REAL_AUTH, authMessage, hasGoogleSession, signInWithGoogle, signOutGoogle } from './auth.js'
+import { pageName, track } from './lib/track.js'
 import { setDrawer, useDrawer, useMedia, useNarrow } from './mobile.js'
 import { AskCertis, MsgButton, NAV_GROUPS, NotifButton, SectionTabs, colorFor, groupFor, navPathOf } from './Nav.jsx'
 import { Tour, useNavTip, useTour } from './Guide.jsx'
@@ -37,6 +38,8 @@ export default function App() {
     if (!REAL_AUTH || !savedEmail) return
     hasGoogleSession().then((ok) => { if (!ok) dispatch({ type: 'logout' }) })
   }, [savedEmail])
+  const page_ = state.user ? pageName(route) : null
+  useEffect(() => { if (page_) track('Page opened', { page: page_ }) }, [page_])
   if (!state.user) return <><Login /><Toasts /></>
   const [, section, id, sub, extra] = route.split('/')
   let page
@@ -141,7 +144,7 @@ function Login() {
           </form>
         </>}
         {error && <p id="login-error" className="error" role="alert">{error}</p>}
-        <p className="fine login-fine">{REAL_AUTH ? 'We note your name and sign-in time for this test. Everything inside is synthetic demo data.' : 'Prototype · synthetic data · simulated sign-in'}</p>
+        <p className="fine login-fine">{REAL_AUTH ? 'We note your name, sign-in time and which features you use. Everything inside is synthetic demo data.' : 'Prototype · synthetic data · simulated sign-in'}</p>
       </div>
       <aside className="login-hero login-hero-v2" aria-label="Meet Certis">
         <img className="lh-scene" src="/art/login-hero.jpg" alt="" />

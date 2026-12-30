@@ -1,6 +1,7 @@
 import { isNarrow, setDrawer } from './mobile.js'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { go } from './hooks.js'
+import { track } from './lib/track.js'
 import { Icon } from './icons.jsx'
 import { openNavFor } from './Nav.jsx'
 import { NAV_HINTS, TOUR_STEPS, hintId } from './lib/guide.js'
@@ -15,6 +16,7 @@ function readSeen() { try { return localStorage.getItem(SEEN_KEY) === '1' } catc
 function markSeen() { try { localStorage.setItem(SEEN_KEY, '1') } catch { /* private mode */ } }
 
 export function startTour(step = 0) {
+  track('Tour started')
   opener = document.activeElement
   tour = { ...tour, open: true, step }
   emit()
@@ -128,7 +130,7 @@ export function Tour() {
   useEffect(() => { if (!open) setDrawer(false) }, [open])
 
   if (!open) return null
-  const next = () => (last ? closeTour() : setStep(step + 1))
+  const next = () => { if (last) { track('Tour finished'); closeTour() } else setStep(step + 1) }
   const back = () => step > 0 && setStep(step - 1)
   const onKeyDown = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeTour(); return }
